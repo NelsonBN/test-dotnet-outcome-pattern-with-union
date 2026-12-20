@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OutcomeClass/OutcomeClass.csproj" />
+    <Project Path="src/OutcomeRecordClass/OutcomeRecordClass.csproj" />
+    <Project Path="src/OutcomeStruct/OutcomeStruct.csproj" />
+    <Project Path="src/OutcomeReadonlyStruct/OutcomeReadonlyStruct.csproj" />
+    <Project Path="src/OutcomeRecordStruct/OutcomeRecordStruct.csproj" />
+    <Project Path="src/OutcomeUnion/OutcomeUnion.csproj" />
+    <Project Path="src/OutcomeUnionCustom/OutcomeUnionCustom.csproj" />
+    <Project Path="src/OutcomeUnionCustomExtreme/OutcomeUnionCustomExtreme.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Outcome.Benchmarks/Outcome.Benchmarks.csproj" />
+    <Project Path="tests/OutcomeClass.Tests/OutcomeClass.Tests.csproj" />
+    <Project Path="tests/OutcomeReadonlyStruct.Tests/OutcomeReadonlyStruct.Tests.csproj" />
+    <Project Path="tests/OutcomeRecordClass.Tests/OutcomeRecordClass.Tests.csproj" />
+    <Project Path="tests/OutcomeRecordStruct.Tests/OutcomeRecordStruct.Tests.csproj" />
+    <Project Path="tests/OutcomeStruct.Tests/OutcomeStruct.Tests.csproj" />
+    <Project Path="tests/OutcomeUnion.Tests/OutcomeUnion.Tests.csproj" />
+    <Project Path="tests/OutcomeUnionCustom.Tests/OutcomeUnionCustom.Tests.csproj" />
+    <Project Path="tests/OutcomeUnionCustomExtreme.Tests/OutcomeUnionCustomExtreme.Tests.csproj" />
+  </Folder>
+</Solution>

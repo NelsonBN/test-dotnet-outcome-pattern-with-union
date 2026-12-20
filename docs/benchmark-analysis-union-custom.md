@@ -1,15 +1,15 @@
-# ResultUnionCustom: benchmark analysis
+# OutcomeUnionCustom: benchmark analysis
 
 Source: [GitHub Actions run 43772005995](https://github.com/NelsonBN/test-dotnet-result-pattern-with-union/actions/runs/43772005995), commit `72f78fc3fb8c41af84de8cc50ae368ebda298c1c`, 32 benchmark classes.
 
-Question: where is `ResultUnionCustom` (the `UnionCustom_*` baseline, Ratio 1.00) slower than the other variants, why, and what could be improved?
+Question: where is `OutcomeUnionCustom` (the `UnionCustom_*` baseline, Ratio 1.00) slower than the other variants, why, and what could be improved?
 
 ## Status checklist
 
 Follow-up reports:
 
 - Change A (PR #3): [benchmark-analysis-union-custom-after-change-a.md](benchmark-analysis-union-custom-after-change-a.md) (CI run 43782547343, ratios are `UnionCustom / Struct` within the same run).
-- Change C (PR #2, `ResultUnionCustomExtreme` only): [benchmark-analysis-union-custom-extreme-c.md](benchmark-analysis-union-custom-extreme-c.md) (CI run 43779986524, `UnionCustomExtreme` vs `UnionCustom` within the same run).
+- Change C (PR #2, `OutcomeUnionCustomExtreme` only): [benchmark-analysis-union-custom-extreme-c.md](benchmark-analysis-union-custom-extreme-c.md) (CI run 43779986524, `UnionCustomExtreme` vs `UnionCustom` within the same run).
 
 Legend: [x] = done or closed with a decision; [ ] = still open.
 
@@ -26,17 +26,17 @@ Legend: [x] = done or closed with a decision; [ ] = still open.
 - [x] 4.1 Constructor `IsDefault` normalization: replaced by a plain store plus an `_isError` flag (value struct stays 24 B, void struct 8 B to 16 B); mechanism confirmed by the results and by the JIT disassembly (E, section 8)
 - [x] 4.3 Double checks on read: the empty fallback now lives only on the read side (`Errors`, `TryGetValue`, `Value`); below the significance rule, no further action
 - [x] 4.5 Void `IsSuccess`: reviewed, no change needed (now `!_isError`)
-- [x] 4.2 Null check in `Result<T>(T)`: reviewed, closed as no action (cheap, no measurable impact, keeps documented semantics)
+- [x] 4.2 Null check in `Outcome<T>(T)`: reviewed, closed as no action (cheap, no measurable impact, keeps documented semantics)
 - [x] 4.4 `object? Value` boxing risk: measured with the `switch` benchmark (F): no allocation on the consumption path (section 9); a `Match` helper is still not benchmarked
 
 **Improvements (section 5)**
 
-- [x] A Remove the constructor normalization: done as a plain store plus `_isError`; tests first (3 characterization tests), 61/61 tests pass, lint clean, 100% coverage on `Result.cs`
+- [x] A Remove the constructor normalization: done as a plain store plus `_isError`; tests first (3 characterization tests), 61/61 tests pass, lint clean, 100% coverage on `Outcome.cs`
 - [x] Comments on `_isError` explaining why it must not be removed
 - [x] `AGENTS.md` deviation updated for the flag
 - [x] Second report with CI before/after numbers
 - [x] B Lazy / branch-free alternative: closed, superseded by A (A reached the same goal and kept the observable behaviour)
-- [x] C `AggressiveInlining` on constructors, `From(...)` and implicit operators: **applied to `ResultUnionCustomExtreme` only** (baseline `ResultUnionCustom` untouched); CI: 15 of 40 comparisons improved (-1.4 to -7.5 ns), 24 level, 1 probable-noise regression (`CreatingErrorsFromListVoidResult`), allocations identical; deliberately not applied to `ResultUnionCustom`, which stays the baseline
+- [x] C `AggressiveInlining` on constructors, `From(...)` and implicit operators: **applied to `OutcomeUnionCustomExtreme` only** (baseline `OutcomeUnionCustom` untouched); CI: 15 of 40 comparisons improved (-1.4 to -7.5 ns), 24 level, 1 probable-noise regression (`CreatingErrorsFromListVoidOutcome`), allocations identical; deliberately not applied to `OutcomeUnionCustom`, which stays the baseline
 - [x] D Collapse the double checks: closed, below the significance rule (sub-ns after A), skipped
 - [x] E Disassembly: done with `DOTNET_JitDisasm` (BDN `--disasm` does not work with `--inProcess` on net11); constructor confirmed a plain store, and `AggressiveInlining` (C) turned out to change nothing at Tier1 (section 8). The `--job medium` run on a dedicated machine is still not done
 - [x] F `switch` benchmark for the `Value` boxing risk: done (`Switching/`, every variant, value and void); `Match` is still planned (no variant has it)
@@ -65,7 +65,7 @@ Ignored as insignificant (all at or below ~1 ns, mostly 0.1-0.3 ns, and `UnionCu
 - `TryGetValue(out ImmutableArray<Error>)`: `UnionCustom` is the fastest (about 0.003 ns vs 2.3-3.2 ns).
 - Creating a success result: all at or below 0.3 ns, except the class variants (4.4-6.5 ns, 32-40 B).
 
-## 3. Worst cases for ResultUnionCustom
+## 3. Worst cases for OutcomeUnionCustom
 
 `UnionCustom` is never the slowest, and it allocates exactly like the struct variants. It loses only to the three struct variants (`Struct`, `ReadonlyStruct`, `RecordStruct`) and only on the **creation** paths. Ranked by loss:
 
@@ -117,18 +117,18 @@ On creation `UnionCustom` is faster than `Class` and `RecordClass` everywhere, a
 
 ## 4. Implementation issues from a performance perspective
 
-All in `src/ResultUnionCustom/Result.cs`.
+All in `src/OutcomeUnionCustom/Outcome.cs`.
 
-1. **Constructor `Result(ImmutableArray<Error>)` normalizes the input** (`errors.IsDefault ? ImmutableArray<Error>.Empty : errors`, on both `Result<T>` and `Result`).
+1. **Constructor `Outcome(ImmutableArray<Error>)` normalizes the input** (`errors.IsDefault ? ImmutableArray<Error>.Empty : errors`, on both `Outcome<T>` and `Outcome`).
    - The other five variants assign the field with no validation (AGENTS.md: "no validation").
    - It adds a branch and a static read of `ImmutableArray<Error>.Empty` on every creation path, and it is the only structural difference between this constructor and the struct constructors.
    - Evidence: the constant 3.4-3.65 ns in 3.1 reappears as the gap in 3.2 and 3.3.
    - Status: **solved by change A** (plain store plus `_isError` flag; CI shows the gap closed). The mechanism is confirmed by the Tier1 disassembly (section 8).
-2. **Status: closed, no action.** **Null check in `Result<T>(T value)`** (`if(value is null) { return; }`): cheap and below the rule, but it is a branch the other variants lack and it changes semantics (a null success is read as failure). It does not show in the success benchmarks (0.04 ns), so no action for performance.
+2. **Status: closed, no action.** **Null check in `Outcome<T>(T value)`** (`if(value is null) { return; }`): cheap and below the rule, but it is a branch the other variants lack and it changes semantics (a null success is read as failure). It does not show in the success benchmarks (0.04 ns), so no action for performance.
 3. **Status: closed, below the rule** (after A the empty fallback lives on the read side; sub-ns, see the after-change-A report, section 4). **Double checks on the way out**:
    - `Errors` (value): `IsSuccess` then `_errors.IsDefault`.
    - `TryGetValue(out ImmutableArray<Error>)` (value): `!IsSuccess && !_errors.IsDefault`.
-   - After the constructor has normalized, only `default(Result<T>)` can hit the second check. Currently below the rule (0.2 ns), and these read paths are already the fastest in the report.
+   - After the constructor has normalized, only `default(Outcome<T>)` can hit the second check. Currently below the rule (0.2 ns), and these read paths are already the fastest in the report.
 4. **Status: open (F).** **`object? Value` (the `[Union]` convention member) boxes both cases** (`T` when it is a value type, and the `ImmutableArray<Error>` on failure).
    - Benchmarks use `HasValue`/`TryGetValue` and `IsSuccess`, so it is not measured today.
    - Any consumer that switches through the `Value` property would silently reintroduce the box the custom union exists to avoid. The planned Match/`switch` scenarios must show which members the compiler picks.
@@ -138,9 +138,9 @@ All in `src/ResultUnionCustom/Result.cs`.
 
 ### Change A: applied
 
-The constructors of `Result<T>` and `Result` are now plain stores (`_errors = errors; _isError = true;`). The `IsDefault` fallback moved to the read side (`Errors`, `TryGetValue`, `Value`).
+The constructors of `Outcome<T>` and `Outcome` are now plain stores (`_errors = errors; _isError = true;`). The `IsDefault` fallback moved to the read side (`Errors`, `TryGetValue`, `Value`).
 
-Removing the normalization outright was not possible: the void result defines success as `_errors.IsDefault`, and the value result uses it to tell `default(Result<T>)` (no value) from a failure built with a default array. An `_isError` flag now carries that state, so `default` is still "no value" (value) or a success (void) and every existing test stays green. The value struct stays 24 B (the flag fits in padding); the void struct grows from 8 B to 16 B.
+Removing the normalization outright was not possible: the void result defines success as `_errors.IsDefault`, and the value result uses it to tell `default(Outcome<T>)` (no value) from a failure built with a default array. An `_isError` flag now carries that state, so `default` is still "no value" (value) or a success (void) and every existing test stays green. The value struct stays 24 B (the flag fits in padding); the void struct grows from 8 B to 16 B.
 
 Local before/after, `--job short --inProcess`, Release, Windows 11, .NET 11, single run, so noisy (the `Error` column is large); the pass-through and single-error rows are far outside the noise:
 
@@ -158,21 +158,21 @@ Allocations are unchanged. The implicit-`Error` rows (7.9 and 9.0 ns) did not mo
 
 | # | Change | Expected effect | Cost / risk | Status |
 |---|---|---|---|---|
-| A (original idea) | Remove the `IsDefault` normalization from the `ImmutableArray` constructor; keep it only in the getters (`Errors`, `TryGetValue`), exactly like `Struct`. | Removes most of the 3.5 ns; should bring creation level with the structs. | Moves a documented behaviour; AGENTS.md "Intentional deviations" and README must be updated. | **Done** (as plain store plus `_isError`, see above; `ResultUnionCustom`) |
+| A (original idea) | Remove the `IsDefault` normalization from the `ImmutableArray` constructor; keep it only in the getters (`Errors`, `TryGetValue`), exactly like `Struct`. | Removes most of the 3.5 ns; should bring creation level with the structs. | Moves a documented behaviour; AGENTS.md "Intentional deviations" and README must be updated. | **Done** (as plain store plus `_isError`, see above; `OutcomeUnionCustom`) |
 | B | Keep normalization but make it branch-free or lazy (store as is, normalize in `Errors`). | Same as A without changing observable behaviour of `Errors`. | `TryGetValue` must normalize too. | **Closed**, superseded by A |
-| C | Add `[MethodImpl(MethodImplOptions.AggressiveInlining)]` to the constructors and `From(...)` if disassembly shows they are not inlined. | Removes call overhead on creation paths. | Only if A/B do not already fix it. | **Done** in `ResultUnionCustomExtreme` only ([report](benchmark-analysis-union-custom-extreme-c.md)) |
+| C | Add `[MethodImpl(MethodImplOptions.AggressiveInlining)]` to the constructors and `From(...)` if disassembly shows they are not inlined. | Removes call overhead on creation paths. | Only if A/B do not already fix it. | **Done** in `OutcomeUnionCustomExtreme` only ([report](benchmark-analysis-union-custom-extreme-c.md)) |
 | D | Collapse the double checks in `Errors` and `TryGetValue(out ImmutableArray)`. | Sub-ns; only worth it if A is done. | Below the significance rule. | **Closed**, below the rule |
 | E | Add `[DisassemblyDiagnoser]` to one creation class and re-run on a dedicated machine (`--job medium`, no CI noise). | Turns the hypothesis into evidence; confirms the 25x is not a measurement artefact. | None. | **Done**, see section 8 (done with `DOTNET_JitDisasm`, not `[DisassemblyDiagnoser]`) |
 | F | Add the planned Match/`switch` benchmark for `UnionCustom`. | Verifies whether `Value` boxing leaks into consumption. | New benchmark class for every variant (AGENTS.md: change all or none). | **Done** for `switch`, see section 9; `Match` not written |
 
-**C applied to `ResultUnionCustomExtreme` only** (`AggressiveInlining` on constructors, `From(...)` and implicit operators; `ResultUnionCustom` untouched as baseline). Local smoke run (Ryzen 5 3600X, Windows 11, `--job short --inProcess`, net11 moniker not recognised, so indicative only): `new(ImmutableArray)` 0.80 ns (value) and about 0 ns (void, work eliminated) vs 2.8 ns baseline; `From(Error)` 5.5 ns vs 9.4 ns (value) and 3.9 ns vs 6.5 ns (void); allocations unchanged (32 B). So the call overhead was a large part of the creation gap. A, B, D, E, F still open.
+**C applied to `OutcomeUnionCustomExtreme` only** (`AggressiveInlining` on constructors, `From(...)` and implicit operators; `OutcomeUnionCustom` untouched as baseline). Local smoke run (Ryzen 5 3600X, Windows 11, `--job short --inProcess`, net11 moniker not recognised, so indicative only): `new(ImmutableArray)` 0.80 ns (value) and about 0 ns (void, work eliminated) vs 2.8 ns baseline; `From(Error)` 5.5 ns vs 9.4 ns (value) and 3.9 ns vs 6.5 ns (void); allocations unchanged (32 B). So the call overhead was a large part of the creation gap. A, B, D, E, F still open.
 
 Remaining order: a `--job medium` run on a dedicated machine, then reconsider D. A, C, E and F are done, B is closed.
 
 ## 6. Constraints for any follow-up
 
 - [x] Fix with TDD (AGENTS.md): write the failing test that pins the intended `default`/`Empty` behaviour of `UnionCustom` first, then change the constructor.
-- [x] Variants must stay near-identical; this change is a deviation of `ResultUnionCustom` only, so it must be listed (or removed from the list) under "Intentional deviations" in AGENTS.md and README.
+- [x] Variants must stay near-identical; this change is a deviation of `OutcomeUnionCustom` only, so it must be listed (or removed from the list) under "Intentional deviations" in AGENTS.md and README.
 - [x] Build with zero warnings and re-run the affected benchmarks (`CreatingError*`, `CreatingErrorsFromImmutableArray*`, `Implicit*`) before declaring done.
 
 ## 7. Raw numbers
@@ -185,31 +185,31 @@ Method: `[DisassemblyDiagnoser]` / `--disasm` cannot be used here. With `--inPro
 
 ```powershell
 $env:DOTNET_JitStdOutFile = "<path>\jit.txt"
-$env:DOTNET_JitDisasm = "*_CreateError *Result*:From *Result*:.ctor"
-dotnet run -c Release --project tests/Result.Benchmarks -- --filter "*CreatingErrorValueResultBenchmarks*" --job short --inProcess
+$env:DOTNET_JitDisasm = "*_CreateError *Outcome*:From *Outcome*:.ctor"
+dotnet run -c Release --project tests/Outcome.Benchmarks -- --filter "*CreatingErrorValueOutcomeBenchmarks*" --job short --inProcess
 ```
 
 Read the `(Tier1)` listings only (Tier0 and instrumented Tier0 are also dumped). Local run: Ryzen 5 3600X, Windows 11, .NET 11.0.0, x86-64-v3; indicative only.
 
 Findings (value results):
 
-1. **Change A confirmed.** `Result<T>(ImmutableArray<Error>)` is a plain store in `UnionCustom`: zero the value field, set the flag, store the array. There is no `IsDefault` test and no read of `ImmutableArray<Error>.Empty`. In `CreatingErrorsFromImmutableArray*`, the benchmark method is the same 6 instructions for `Struct`, `ReadonlyStruct`, `RecordStruct`, `UnionCustom` and `UnionCustomExtreme` (the constructor is inlined). The only difference is one store: `mov word ptr [..+8], 1` (`IsSuccess` + `_isError` written together) instead of `mov byte ptr [..+8], 0`. The old 25x gap is gone for that reason.
+1. **Change A confirmed.** `Outcome<T>(ImmutableArray<Error>)` is a plain store in `UnionCustom`: zero the value field, set the flag, store the array. There is no `IsDefault` test and no read of `ImmutableArray<Error>.Empty`. In `CreatingErrorsFromImmutableArray*`, the benchmark method is the same 6 instructions for `Struct`, `ReadonlyStruct`, `RecordStruct`, `UnionCustom` and `UnionCustomExtreme` (the constructor is inlined). The only difference is one store: `mov word ptr [..+8], 1` (`IsSuccess` + `_isError` written together) instead of `mov byte ptr [..+8], 0`. The old 25x gap is gone for that reason.
 2. **Change C has no effect at Tier1.** In `UnionCustom` the JIT already inlines `From(Error)` and the constructor into the benchmark method, and the `From` body is instruction for instruction the same as in `UnionCustomExtreme` (only the method-table constant differs). `AggressiveInlining` therefore adds nothing in steady state. The CI gain reported in `benchmark-analysis-union-custom-extreme-c.md` is not explained by inlining at Tier1; likely noise, or tiering effects before Tier1 is reached. In the local run here `UnionCustomExtreme_CreateError` was even slower (8.8 ns vs 5.8 ns, ratio 1.53, `Error` 9.5 ns), which shows how noisy a short run is.
 3. **`From(Error)` costs the same as `Struct`.** Same allocation of the 1-element array (`CORINFO_HELP_NEWARR_1_PTR`) and the same two write barriers; the union differs only in the flag store.
 
 Consequences:
 
-- Do not apply C to `ResultUnionCustom` and do not spend more time on inlining attributes: the JIT already does it.
+- Do not apply C to `OutcomeUnionCustom` and do not spend more time on inlining attributes: the JIT already does it.
 - The earlier claim that C "removes call overhead" (section 5) is not supported by the disassembly; treat the CI numbers as noise until a `--job medium` run on a dedicated machine says otherwise (still open).
 - `[DisassemblyDiagnoser]` was not added to any benchmark class: it would make every run, including CI, fail.
 
 ## 9. `switch` consumption (F)
 
-New benchmarks: `Switching/SwitchingValueResultBenchmarks` and `Switching/SwitchingVoidResultBenchmarks` (`Success` true and false, all eight variants, baseline `UnionCustom_Switch`). The two unions consume the result with a `switch` expression (`FakeModel value => value.Id`, `ImmutableArray<Error> errors => errors.Length`, `null => ...`); the other variants use the equivalent `TryGetValue` chain, because they have no `Match` and no pattern support. No source file of any variant changed.
+New benchmarks: `Switching/SwitchingValueOutcomeBenchmarks` and `Switching/SwitchingVoidOutcomeBenchmarks` (`Success` true and false, all eight variants, baseline `UnionCustom_Switch`). The two unions consume the result with a `switch` expression (`FakeModel value => value.Id`, `ImmutableArray<Error> errors => errors.Length`, `null => ...`); the other variants use the equivalent `TryGetValue` chain, because they have no `Match` and no pattern support. No source file of any variant changed.
 
 Local smoke run (`--job short --inProcess`, Ryzen 5 3600X, Windows 11, .NET 11.0.0; net11 moniker not recognised, one short run, so the `Error` column is large and only the allocation result is solid):
 
-| Result | Success | UnionCustom | Struct | Union (declared) | Allocated |
+| Outcome | Success | UnionCustom | Struct | Union (declared) | Allocated |
 |---|---|---:|---:|---:|---|
 | value | true | 0.90 ns | 0.58 ns | 2.69 ns | 0 B for all |
 | value | false | 3.55 ns | 2.64 ns | 1.01 ns | 0 B for all |

@@ -1,6 +1,6 @@
-# ResultUnionCustom: results after change A (PR #3)
+# OutcomeUnionCustom: results after change A (PR #3)
 
-Follow-up to [benchmark-analysis-union-custom.md](benchmark-analysis-union-custom.md). That report found that `ResultUnionCustom` was 20-90% slower than the struct variants on every creation path and blamed the `IsDefault` normalization in the `ImmutableArray<Error>` constructor. Change A (PR #3, `worktree-improve-performance`) turned the constructors into plain stores plus an `_isError` flag.
+Follow-up to [benchmark-analysis-union-custom.md](benchmark-analysis-union-custom.md). That report found that `OutcomeUnionCustom` was 20-90% slower than the struct variants on every creation path and blamed the `IsDefault` normalization in the `ImmutableArray<Error>` constructor. Change A (PR #3, `worktree-improve-performance`) turned the constructors into plain stores plus an `_isError` flag.
 
 | | Before | After |
 |---|---|---|

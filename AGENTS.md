@@ -4,10 +4,10 @@ Guidance for AI coding assistants working in this repository.
 
 ## Project Overview
 
-An experiment, not a library: compares the **Result pattern** built the classic way (class, record class, struct, readonly struct, record struct) against one built on the **C# 15 / .NET 11 `union`**, measured with BenchmarkDotNet for speed and allocations. Question: *does a `union` make a better Result type in performance, allocations and ergonomics?*
+An experiment, not a library: compares the **Outcome pattern** built the classic way (class, record class, struct, readonly struct, record struct) against one built on the **C# 15 / .NET 11 `union`**, measured with BenchmarkDotNet for speed and allocations. Question: *does a `union` make a better Outcome type in performance, allocations and ergonomics?*
 
 - .NET 11 SDK (pinned in `global.json`), C# 15 (default for `net11`; do **not** set `LangVersion`, do **not** add older targets or `RuntimeMoniker` jobs).
-- `src/` holds one project per variant (`ResultClass/`, `ResultRecordClass/`, `ResultStruct/`, `ResultReadonlyStruct/`, `ResultRecordStruct/`, `ResultUnion/`, `ResultUnionCustom/`, `ResultUnionCustomExtreme/`); `tests/Result.Benchmarks/` is the single benchmark project and references all of them; `tests/<Variant>.Tests/` is one unit-test project per variant with the same three test files (`ResultTests.cs`, `ErrorTests.cs`, `ErrorCollectionTests.cs`), kept as similar as the API allows. There is no shared project.
+- `src/` holds one project per variant (`OutcomeClass/`, `OutcomeRecordClass/`, `OutcomeStruct/`, `OutcomeReadonlyStruct/`, `OutcomeRecordStruct/`, `OutcomeUnion/`, `OutcomeUnionCustom/`, `OutcomeUnionCustomExtreme/`); `tests/Outcome.Benchmarks/` is the single benchmark project and references all of them; `tests/<Variant>.Tests/` is one unit-test project per variant with the same three test files (`OutcomeTests.cs`, `ErrorTests.cs`, `ErrorCollectionTests.cs`), kept as similar as the API allows. There is no shared project.
 
 > ## HARD RULE: variants differ only in the representation under test
 >
@@ -20,11 +20,11 @@ An experiment, not a library: compares the **Result pattern** built the classic 
 > - **Every deviation is listed** under "Intentional deviations" below; an unlisted one is a bug.
 > - Before declaring work done, compare the variants side by side.
 
-## Result Variants
+## Outcome Variants
 
-Each variant is a project `src/Result<Variant>/Result<Variant>.csproj` with file-scoped namespace `Result<Variant>` and the **same type names in every project**, both in one file in the project root, `Result.cs` (`Result<TValue>` for value, `Result` for void), plus the project's own `Error.cs` and `ErrorCollection.cs`. Benchmarks refer to them by namespace (`ResultStruct.Result<FakeModel>`, `ResultStruct.Error`).
+Each variant is a project `src/Outcome<Variant>/Outcome<Variant>.csproj` with file-scoped namespace `Outcome<Variant>` and the **same type names in every project**, both in one file in the project root, `Outcome.cs` (`Outcome<TValue>` for value, `Outcome` for void), plus the project's own `Error.cs` and `ErrorCollection.cs`. Benchmarks refer to them by namespace (`OutcomeStruct.Outcome<FakeModel>`, `OutcomeStruct.Error`).
 
-Variants: `ResultStruct`, `ResultReadonlyStruct`, `ResultRecordStruct`, `ResultClass` (sealed), `ResultRecordClass` (sealed), and `ResultUnion` (`union Result<T>(T, ImmutableArray<Error>)` / `union Result(ImmutableArray<Error>)`). A second union, `ResultUnionCustom` (hand-written `[Union]` readonly struct with `HasValue`/`TryGetValue`, benchmarked as `UnionCustom_*`), measures the cost of boxing and is the only baseline (`UnionCustom_*`). `ResultUnionCustomExtreme` is a copy of it for extreme performance experiments (`UnionCustomExtreme_*`, not a baseline).
+Variants: `OutcomeStruct`, `OutcomeReadonlyStruct`, `OutcomeRecordStruct`, `OutcomeClass` (sealed), `OutcomeRecordClass` (sealed), and `OutcomeUnion` (`union Outcome<T>(T, ImmutableArray<Error>)` / `union Outcome(ImmutableArray<Error>)`). A second union, `OutcomeUnionCustom` (hand-written `[Union]` readonly struct with `HasValue`/`TryGetValue`, benchmarked as `UnionCustom_*`), measures the cost of boxing and is the only baseline (`UnionCustom_*`). `OutcomeUnionCustomExtreme` is a copy of it for extreme performance experiments (`UnionCustomExtreme_*`, not a baseline).
 
 - Out of scope, do not add: closed hierarchies, tuples, exceptions.
 - Every test project csproj (`tests/*`) sets `<IsPackable>false</IsPackable>` and `<Nullable>enable</Nullable>`.
@@ -36,17 +36,17 @@ Variants: `ResultStruct`, `ResultReadonlyStruct`, `ResultRecordStruct`, `ResultC
 
 ### Intentional deviations (the only allowed ones)
 
-- **`ResultUnionCustom`**: hand-written union with fields; same case types, `GetValue()` and `From(...)` as the `ResultUnion` project, but nothing is boxed. Its `ImmutableArray<Error>` constructor is a plain store plus an `_isError` flag (so `default` stays "no value" for value results and a success for void results); a default array is turned into an empty one only when read.
-- **`ResultUnionCustomExtreme`**: started as an exact copy of `ResultUnionCustom` (before its change A, so it still normalizes in the constructor) (benchmarked as `UnionCustomExtreme_*`, never the baseline); sandbox for aggressive performance experiments, so it may diverge from `ResultUnionCustom` internals while keeping the same public API. Applied so far: `AggressiveInlining` on constructors, `From(...)` and implicit operators (improvement C of `docs/benchmark-analysis-union-custom.md`).
-- **`ResultUnion`**: has no `HasValue`/`TryGetValue`. A declared union lowers patterns (`is T`, `is null`) onto those members when present, so declaring them makes `IsSuccess`/`GetValue()` recurse infinitely (stack overflow); use `is T value` / `is ImmutableArray<Error> errors` instead (the benchmarks do). On default, `ResultUnionCustom.Result<T>` reports no value (`HasValue` false, both `TryGetValue` false), whereas the struct value results treat default as a failure with empty errors (their `HasValue` is therefore always `true`, since they always hold one of the two cases).
-- **Union**: exposes `GetValue()` instead of `Value`; created via implicit conversions and `From(...)` instead of constructors; boxes its `ImmutableArray<Error>` case (a 24 B box on every error creation). In the void union, success is `default`, so `default(ResultUnion.Result).IsSuccess` is `true` (the void structs' `default` is a failure).
+- **`OutcomeUnionCustom`**: hand-written union with fields; same case types, `GetValue()` and `From(...)` as the `OutcomeUnion` project, but nothing is boxed. Its `ImmutableArray<Error>` constructor is a plain store plus an `_isError` flag (so `default` stays "no value" for value results and a success for void results); a default array is turned into an empty one only when read.
+- **`OutcomeUnionCustomExtreme`**: started as an exact copy of `OutcomeUnionCustom` (before its change A, so it still normalizes in the constructor) (benchmarked as `UnionCustomExtreme_*`, never the baseline); sandbox for aggressive performance experiments, so it may diverge from `OutcomeUnionCustom` internals while keeping the same public API. Applied so far: `AggressiveInlining` on constructors, `From(...)` and implicit operators (improvement C of `docs/benchmark-analysis-union-custom.md`).
+- **`OutcomeUnion`**: has no `HasValue`/`TryGetValue`. A declared union lowers patterns (`is T`, `is null`) onto those members when present, so declaring them makes `IsSuccess`/`GetValue()` recurse infinitely (stack overflow); use `is T value` / `is ImmutableArray<Error> errors` instead (the benchmarks do). On default, `OutcomeUnionCustom.Outcome<T>` reports no value (`HasValue` false, both `TryGetValue` false), whereas the struct value results treat default as a failure with empty errors (their `HasValue` is therefore always `true`, since they always hold one of the two cases).
+- **Union**: exposes `GetValue()` instead of `Value`; created via implicit conversions and `From(...)` instead of constructors; boxes its `ImmutableArray<Error>` case (a 24 B box on every error creation). In the void union, success is `default`, so `default(OutcomeUnion.Outcome).IsSuccess` is `true` (the void structs' `default` is a failure).
 - **`readonly struct`**: `IsSuccess` is a `readonly` field (no private setter allowed).
 - **Record struct / record class**: compiler-generated equality, `ToString` and deconstruction are the variation under test. The synthesized `ToString` reads both `Value` and `Errors`, so it throws for every value result and for a successful void record, by design (accessor guards are not weakened).
 
 ### Union pitfalls
 
 - A union lowers to a struct with one `object? Value` field; value-type cases are boxed.
-- **Value payload limitation** (`ResultUnion.Result<T>`): `T` must not overlap `ImmutableArray<Error>` (e.g. `object`), because the union cannot tell which case was intended; a `T` of `object` can report `IsSuccess` for an error. A `null` success payload is also read as a failure and `GetValue()` throws, whereas the non-union value results accept it. Value-result comparisons therefore apply to non-null, non-overlapping payloads.
+- **Value payload limitation** (`OutcomeUnion.Outcome<T>`): `T` must not overlap `ImmutableArray<Error>` (e.g. `object`), because the union cannot tell which case was intended; a `T` of `object` can report `IsSuccess` for an error. A `null` success payload is also read as a failure and `GetValue()` throws, whereas the non-union value results accept it. Value-result comparisons therefore apply to non-null, non-overlapping payloads.
 - Always add a `null => ...` arm to `switch` expressions (`default` has null contents).
 - Helpers (`IsSuccess`, `Match`, ...) are hand-written; the union adds no equality or deconstruction.
 - Runtime types (`UnionAttribute`, `IUnion`) ship with .NET 11, hence net11 only.
@@ -63,7 +63,7 @@ From the repository root:
 
 ```bash
 dotnet build
-dotnet run -c Release --project tests/Result.Benchmarks -- --filter "*CreatingValueResult*" --job short --inProcess
+dotnet run -c Release --project tests/Outcome.Benchmarks -- --filter "*CreatingValueOutcome*" --job short --inProcess
 ```
 
 - BenchmarkDotNet 0.15.8 does not recognise the net11 moniker: always pass `--inProcess` (also used by CI) and state that caveat next to any numbers.
@@ -74,7 +74,7 @@ dotnet run -c Release --project tests/Result.Benchmarks -- --filter "*CreatingVa
 
 ## Benchmark Conventions
 
-One class per scenario in `tests/Result.Benchmarks/` grouped in one folder per scenario (`Creating/`, `Collections/`, `Reading/`, `Checking/`, `Switching/`), value and void side by side, namespace `Result.Benchmarks.Tests` (new scenario folders use the folder namespace, e.g. `Result.Benchmarks.Switching`, because the lint hook flags IDE0130 on changed files), fakes in `FakeModel.cs`. `Program.cs` uses `BenchmarkSwitcher`, so select scenarios with `--filter`.
+One class per scenario in `tests/Outcome.Benchmarks/` grouped in one folder per scenario (`Creating/`, `Collections/`, `Reading/`, `Checking/`, `Switching/`), value and void side by side, namespace `Outcome.Benchmarks.Tests` (new scenario folders use the folder namespace, e.g. `Outcome.Benchmarks.Switching`, because the lint hook flags IDE0130 on changed files), fakes in `FakeModel.cs`. `Program.cs` uses `BenchmarkSwitcher`, so select scenarios with `--filter`.
 
 - Classes are named `<Scenario>Benchmarks`, methods `<Variant>_<Action>` (`RecordStruct`, `Struct`, `ReadonlyStruct`, `Class`, `RecordClass`, `Union`).
 - `[MemoryDiagnoser]` is mandatory; also `[RankColumn]` and `[Orderer(SummaryOrderPolicy.FastestToSlowest)]`.
