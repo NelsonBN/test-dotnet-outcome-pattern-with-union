@@ -595,3 +595,39 @@ Notes:
 | RecordClass_TryGetValue | 0.4990 | 0.0380 | 0.0337 | 1.17 | 0.0000 | 0 |
 | UnionCustomExtreme_TryGetValue | 0.5447 | 0.0475 | 0.0528 | 1.28 | 0.0000 | 0 |
 
+
+## 2026-12-20: plan item 1 (one state byte) measured in CI
+
+Runs, all on branch `perf/union-extreme`, same pinned workflow settings (warmup 10, 25 iterations, core 1, tiering, PGO, ReadyToRun and server/concurrent GC off):
+
+| Run | Commit | Meaning |
+|---|---|---|
+| 50658489242 | 25a2e47 | reference (before the change) |
+| 50659630232 | 756e0bf | after, run 1 |
+| 50665132247 | 756e0bf | after, run 2 (same commit as run 1) |
+
+GitHub gives every job its own machine. Each run used 4 to 5 different CPU models for its 33 classes, and 6 models appeared across the three runs (EPYC 7763, 9V45, 9V74, Xeon Platinum 8370C, Xeon Platinum 8573C, Xeon 6973P-C), and the same class often got a different CPU in the next run. So a class can be compared between runs only when both ran on the same CPU model. `ci_report.py <before> compare <after>` does this.
+
+Same-CPU pairs, reference against after run 2 (Extreme Mean in ns):
+
+| Scenario | CPU | Before | After | Change |
+|---|---|---:|---:|---:|
+| CheckingHasValueValueOutcome (Success=False) | AMD EPYC 9V74 | 0.0212 | 0.0213 | +0.6 % |
+| CheckingHasValueValueOutcome (Success=True) | AMD EPYC 9V74 | 0.2751 | 0.0001 | -100.0 % |
+| CheckingIsSuccessVoidOutcome (Success=False) | INTEL XEON PLATINUM 8573C | 0.0230 | 0.0201 | -12.5 % |
+| CheckingIsSuccessVoidOutcome (Success=True) | INTEL XEON PLATINUM 8573C | 0.0225 | 0.0068 | -69.8 % |
+| CreatingErrorValueOutcome | AMD EPYC 9V74 | 7.55 | 6.93 | -8.3 % |
+| CreatingErrorsFromArrayValueOutcome | AMD EPYC 7763 | 29.35 | 28.69 | -2.3 % |
+| CreatingErrorsFromHashSetVoidOutcome | AMD EPYC 9V45 | 52.35 | 55.76 | +6.5 % |
+| CreatingErrorsFromImmutableArrayValueOutcome | AMD EPYC 7763 | 0.3346 | 0.3389 | +1.3 % |
+| CreatingErrorsFromLazyVoidOutcome | AMD EPYC 7763 | 57.97 | 59.53 | +2.7 % |
+| CreatingSuccessVoidOutcome | AMD EPYC 9V74 | 0.2756 | 0.2689 | -2.4 % |
+| GettingErrorsValueOutcome (ErrorsCount=1) | AMD EPYC 9V74 | 0.3367 | 0.5320 | +58.0 % |
+| GettingErrorsValueOutcome (ErrorsCount=5) | AMD EPYC 9V74 | 0.3081 | 0.5471 | +77.6 % |
+| GettingValueOutcome | AMD EPYC 7763 | 0.9456 | 0.9612 | +1.7 % |
+| SwitchingValueOutcome (Success=False) | AMD EPYC 7763 | 4.37 | 5.03 | +15.0 % |
+| SwitchingValueOutcome (Success=True) | AMD EPYC 7763 | 1.37 | 1.37 | +0.3 % |
+
+Noise check: runs 1 and 2 are the same commit. On the same CPU they differ by about 2 % on rows above 1 ns (`CreatingErrorValue` 6.82 against 6.93 ns, `CreatingErrorsFromHashSetValue` +0.2 %, `SwitchingVoid` 4.03 against 3.97 ns, `GettingErrorsValue` 0.530 against 0.532 ns). Rows near or under 0.3 ns jump more (`CreatingValue` 0.31 against 0.04 ns), so they stay NEEDS RERUN.
+
+Result: the change gave no gain where it was meant to (`SwitchingValue` success 1.370 against 1.375 ns), made `SwitchingValue` on error 15 % slower (4.37 against 5.03 ns) and `GettingErrorsValue` slower by 0.2 ns (reproduced in both after runs). It was reverted (commit 428cfe2).

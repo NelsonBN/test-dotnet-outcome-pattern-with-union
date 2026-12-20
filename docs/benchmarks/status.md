@@ -2,6 +2,8 @@
 
 Source: CI run 50646967104 (see `report.md`). Rules: WINS = Extreme is faster, equal, or the difference is IRRELEVANT (inside the noise, under 3 %). CONTINUE = Extreme loses and there are techniques left to try (NEEDS RERUN or CONFIRMED, see `analysis.md`). LIMIT = no improvement is possible, with proof in `limits.md`; nothing is marked LIMIT yet, because no technique has been tried.
 
+Plan item 1 (one state byte) was tried and reverted (no gain, see `plan.md`), so the cells still describe run 50646967104 and the current code.
+
 Each cell shows the delta of Extreme against that variation: Mean in % and Allocated in B (positive = Extreme is slower or allocates more). `UnionCustom` is the baseline.
 
 | Scenario | Extreme (ns / B) | RecordStruct | Struct | ReadonlyStruct | Class | RecordClass | Union | UnionCustom | Loses to |

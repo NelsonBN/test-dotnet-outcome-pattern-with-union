@@ -104,7 +104,7 @@ Analyze the BenchmarkDotNet results from a GitHub Actions run, explain why `Unio
 9. **Improve the code**, one atomic change at a time:
    - Work on a new branch, for example `perf/union-extreme`. Never commit to the main branch.
    - Take the next `Todo` item from `plan.md`. Make only that change.
-   - Check that the tests still pass. Push the branch and read the new benchmark run for the affected classes. Compare runs made with the same configuration.
+   - Check that the tests still pass. Push the branch and read the new benchmark run for the affected classes. Compare runs made with the same configuration, and compare a class between two runs only when both ran on the same CPU model: GitHub gives every job a machine from a mixed pool. `scripts/ci_report.py <before-dir> compare <after-dir>` lists the same-CPU pairs and the Extreme/Struct ratio inside each class.
    - Keep the change only if it is a real gain (not noise) with no correctness loss. Otherwise revert it and mark it `Failed` with the numbers.
    - Judge the gain against the cost of the code. If the new code does not give a significant improvement, go back to the previous version, especially when the previous version is simpler, easier to maintain or less complex. A gain inside the noise never pays for extra fields, extra branches, helpers or comments that the next reader must understand. If a small gain is kept anyway, write in the commit and in `plan.md` why the extra complexity is worth it, with the numbers.
    - Commit each kept change on its own, with the gain in the message.

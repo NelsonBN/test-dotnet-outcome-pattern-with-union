@@ -1,6 +1,7 @@
 """Builds report data from the BenchmarkDotNet *-report-full-compressed.json files of a CI run.
 
 Usage: python .claude/skills/benchmark-union-optimizer/scripts/ci_report.py <artifacts-dir> [report|classify|status]
+       python .../ci_report.py <before-dir> compare <after-dir>
 """
 import glob
 import json
@@ -37,6 +38,7 @@ def load(root):
                 "std": s["StandardDeviation"],
                 "gen0": b["Memory"]["Gen0Collections"] / max(b["Memory"]["TotalOperations"], 1) * 1000,
                 "alloc": b["Memory"]["BytesAllocatedPerOperation"],
+                "cpu": d["HostEnvironmentInfo"]["ProcessorName"],
             })
         classes[name] = rows
     return env, classes
@@ -134,7 +136,50 @@ def status(env, classes):
         print(f"- {label} vs {v}: {dm:+.0f}% ({c})")
 
 
+def compare(before_dir, after_dir):
+    """Compares two CI runs. GitHub assigns a different CPU to each job, so a class is compared across runs only when both
+    ran on the same CPU model. The ratio of Extreme to Struct inside one class is always valid (same machine, same run)."""
+    _, before = load(before_dir)
+    _, after = load(after_dir)
+    print("Same-CPU pairs (Extreme Mean in ns):")
+    print()
+    print("| Scenario | CPU | Before | After | Change |")
+    print("|---|---|---:|---:|---:|")
+    for name in sorted(before):
+        if name not in after:
+            continue
+        for key in before[name]:
+            if key not in after[name]:
+                continue
+            b = next((r for r in before[name][key] if r["variant"] == EXTREME), None)
+            a = next((r for r in after[name][key] if r["variant"] == EXTREME), None)
+            if b and a and b["cpu"] == a["cpu"]:
+                label = name[:-10] + (f" ({key})" if key else "")
+                print(f"| {label} | {b['cpu']} | {fmt(b['mean'])} | {fmt(a['mean'])} | {(a['mean'] / b['mean'] - 1) * 100:+.1f} % |")
+    print()
+    print("Extreme / Struct inside each class (same machine in the same run):")
+    print()
+    print("| Scenario | Before | After |")
+    print("|---|---:|---:|")
+    for name in sorted(before):
+        if name not in after:
+            continue
+        for key in before[name]:
+            if key not in after[name]:
+                continue
+            cells = []
+            for run in (before, after):
+                e = next((r for r in run[name][key] if r["variant"] == EXTREME), None)
+                t = next((r for r in run[name][key] if r["variant"] == "Struct"), None)
+                cells.append(f"{e['mean'] / t['mean']:.2f}x" if e and t and t["mean"] >= 0.3 else "n/a")
+            label = name[:-10] + (f" ({key})" if key else "")
+            print(f"| {label} | {cells[0]} | {cells[1]} |")
+
+
 if __name__ == "__main__":
     env, classes = load(sys.argv[1])
     mode = sys.argv[2] if len(sys.argv) > 2 else "report"
-    {"report": report, "classify": classify, "status": status}[mode](env, classes)
+    if mode == "compare":
+        compare(sys.argv[1], sys.argv[3])
+    else:
+        {"report": report, "classify": classify, "status": status}[mode](env, classes)

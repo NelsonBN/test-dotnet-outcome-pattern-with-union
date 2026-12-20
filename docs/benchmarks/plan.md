@@ -14,13 +14,13 @@ Research used (step 5 of the skill):
 
 ### 1. Replace the two flags by one state byte (value result)
 - Severity: Critical
-- Status: Todo
+- Status: Failed
 - Variation / method / scenario: `OutcomeUnionCustomExtreme.Outcome<T>`; `SwitchingValue` (`Success=True` and `False`), `TryGettingValue`, `GettingValue`, `CheckingIsSuccessValue`, `CheckingHasValueValue`
 - Problem (numbers from the report): switching success 1.46 ns against 0.64 ns for Struct (+129 %); switching error 4.31 ns against 3.44 ns (+25 %); `GetValue` 1.05 ns against 0.94 ns (+11 %).
 - Cause (file:line): `Outcome.cs:16-17,38` keeps `_isError` and the `IsSuccess` backing field as two bools, and `HasValue` (`Outcome.cs:44`) and `Value` (`Outcome.cs:40-42`) read both. Struct has one bool.
 - Change: one `private readonly byte _state` (0 = default, 1 = success, 2 = error). `IsSuccess => _state == 1`, `HasValue => _state != 0`, `TryGetValue(out ImmutableArray<Error>)` returns `_state == 2`. Same public API and same `default` behavior (no value). The constructor stays a plain store.
 - Expected gain: fewer loads and one compare per read; 3 fields like Struct. Switching success should move toward Struct (about 0.6 to 0.9 ns). Uncertain until measured.
-- Actual gain (after implementing, from a new benchmark run):
+- Actual gain (after implementing, from a new benchmark run): none, slightly worse. Same-CPU pairs (EPYC 7763), reference run 50658489242 against run 50665132247: `SwitchingValue` success 1.370 against 1.375 ns (+0.3 %, still 2.19x Struct); `SwitchingValue` error 4.37 against 5.03 ns (+15 %); `GettingValue` 0.946 against 0.961 ns (+1.7 %); `GettingErrorsValue` (EPYC 9V74) 0.34 against 0.53 ns, reproduced in two runs. Noise is about 2 % on these rows. Reverted in commit 428cfe2 because the old code is simpler.
 - Risk / trade-off: none for callers. Private layout changes (24 B stays 24 B). `IsSuccess` stops being an auto-property (`readonly` struct rule in AGENTS.md concerns `OutcomeReadonlyStruct` only). Needs a DTO check (item 12).
 - How to verify: existing 434 tests (`default` and `null` cases are covered) plus the CI run of `SwitchingValue`, `GettingValue`, `TryGettingValue`, `CheckingIsSuccessValue`, `CheckingHasValueValue`.
 
@@ -201,3 +201,15 @@ Research used (step 5 of the skill):
 - Actual gain (after implementing, from a new benchmark run): pending the first run on this branch.
 - Risk / trade-off: measures fully optimized code without PGO.
 - How to verify: two runs on the same commit, difference under 3 % on rows above 1 ns.
+
+### 16. Runs land on different CPUs
+- Severity: High
+- Status: Todo
+- Variation / method / scenario: the workflow `Benchmarks Tests`, all classes
+- Problem (numbers from the report): each run used 4 to 5 different CPU models for its 33 jobs (6 models across the three runs); the same class often got another CPU in the next run. Only 15 of 44 Extreme rows could be compared between the reference run and run 2.
+- Cause (file:line): GitHub-hosted runners come from a pool with mixed hardware. `runs-on: ubuntu-22.04` in `.github/workflows/benchmarks-tests.yml` cannot choose the CPU.
+- Change: (a) compare only same-CPU pairs and within-class ratios (done in `ci_report.py compare`); (b) record the CPU in the artifact name or summary; (c) decide with the user between a retry-until-same-CPU step, a larger or self-hosted runner with fixed hardware, or running each change twice and keeping only same-CPU rows. Not applied yet.
+- Expected gain: runs that compare without lottery.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: a fixed-hardware runner costs money; retrying wastes CI minutes.
+- How to verify: the share of Extreme rows with a same-CPU pair between two runs rises towards 100 %.

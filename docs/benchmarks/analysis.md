@@ -40,10 +40,10 @@ Against `Union` (the declared union) Extreme shows large ratios on reads (for ex
 - The extra test is not needed: when the value is a success, `_errors` is always `default`, and `default` already maps to the empty array.
 - The result is one more compare and branch on a path that costs 3 to 4 ns, and a larger method that the JIT inlines less often.
 
-### R2. Four fields where three would do (rows 1, 2, 5)
+### R2. Four fields where three would do (rows 1, 2, 5) - REJECTED by a CI test
 
 - `Outcome.cs:16-17,38`: Extreme stores `_value`, `_errors`, `_isError` and the backing field of `IsSuccess`. Success and error state are two separate bools (`IsSuccess`, `_isError`) that are never both true.
-- `OutcomeStruct` stores `_value`, `_errors` and one bool (3 fields). The classic JIT promotion allows at most 4 fields and does not promote nested structs; the newer "physical promotion" removes both limits ([dotnet/runtime #76928](https://github.com/dotnet/runtime/issues/76928)). Whether .NET 11.0.1 still loses the promotion for Extreme (4 fields plus the nested `ImmutableArray`) is not known. This is a hypothesis. It needs the disassembly (plan item 8) before anyone claims it.
+- `OutcomeStruct` stores `_value`, `_errors` and one bool (3 fields). The classic JIT promotion allows at most 4 fields and does not promote nested structs; the newer "physical promotion" removes both limits ([dotnet/runtime #76928](https://github.com/dotnet/runtime/issues/76928)). Whether .NET 11.0.1 still loses the promotion for Extreme (4 fields plus the nested `ImmutableArray`) is not known. This hypothesis was tested (plan item 1, one state byte, three fields) and rejected: success `switch` stayed at 1.37 ns (2.19x Struct) and the error paths got slower. The gap to Struct is not the number of fields. The disassembly (plan item 8) is the next step to find the real cause.
 - `HasValue` (`Outcome.cs:44`) reads both flags: `IsSuccess || _isError`.
 
 ### R3. Read members are not marked for inlining and throw inline (rows 1, 2, 5)
