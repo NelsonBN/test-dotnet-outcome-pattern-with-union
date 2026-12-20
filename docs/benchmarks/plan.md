@@ -26,13 +26,13 @@ Research used (step 5 of the skill):
 
 ### 2. Drop the `_isError &&` test in `TryGetValue(out ImmutableArray<Error>)`
 - Severity: High
-- Status: Todo
+- Status: Dropped
 - Variation / method / scenario: `Outcome<T>` and void `Outcome`; `TryGettingErrorsValue`/`Void` (1 and 5 errors), `SwitchingValue`/`Void` error branch
 - Problem (numbers from the report): 3.44 ns against 2.78 ns for RecordStruct (+24 %), 2.86 ns for Class (+20 %); against Custom 3.43 ns against 3.13 ns for the value result (+10 %).
 - Cause (file:line): `Outcome.cs:54` and `Outcome.cs:111` test `_isError` and then `_errors.IsDefault`. `src/OutcomeStruct/Outcome.cs:41` tests only `IsDefault`. A success always has a default `_errors`, and a default array already becomes the empty one.
 - Change: `value = _errors.IsDefault ? [] : _errors; return _isError;` (or `_state == 2` after item 1).
 - Expected gain: one compare and branch fewer on an error read; about 0.2 to 0.4 ns of 3.4 ns.
-- Actual gain (after implementing, from a new benchmark run):
+- Actual gain (after implementing, from a new benchmark run): not measured. The change was tried locally and 3 tests failed (`Given_SuccessfulOutcome_When_TryGetValueErrors_*`, `Given_SuccessfulVoidOutcome_When_TryGetValueErrors_*`, `Given_DefaultOutcome_When_Read_*`): for a success or a default outcome, `TryGetValue(out errors)` must return `default` (`IsDefault` true), not an empty array. Without the `_isError &&` test the result becomes the empty array, which is what `OutcomeStruct` does. Reverted at once.
 - Risk / trade-off: none. Same results for success (empty, false), error (array, true) and default array (empty, true); the tests `Given_DefaultErrorsArray_*` and `Given_SuccessfulOutcome_When_TryGetValueErrors_*` cover it.
 - How to verify: `TryGettingErrorsValue`, `TryGettingErrorsVoid`, `SwitchingValue` (`Success=False`) in CI.
 

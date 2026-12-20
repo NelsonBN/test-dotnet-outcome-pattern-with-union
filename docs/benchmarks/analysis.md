@@ -37,7 +37,7 @@ Against `Union` (the declared union) Extreme shows large ratios on reads (for ex
 ### R1. Two flags, one extra branch on every error read (rows 1 to 4)
 
 - `src/OutcomeUnionCustomExtreme/Outcome.cs:54`: `value = _isError && _errors.IsDefault ? [] : _errors;` tests `_isError` and then `_errors.IsDefault`. `src/OutcomeStruct/Outcome.cs:41` tests only `_errors.IsDefault` and returns `!IsSuccess`.
-- The extra test is not needed: when the value is a success, `_errors` is always `default`, and `default` already maps to the empty array.
+- The test looks redundant but it is not: for a success or a default outcome the result must stay `default` (the tests assert `IsDefault`), and only an error with a default array becomes empty. `OutcomeStruct` returns an empty array in the success case, a different contract. So dropping the test changes behavior (plan item 2, Dropped).
 - The result is one more compare and branch on a path that costs 3 to 4 ns, and a larger method that the JIT inlines less often.
 
 ### R2. Four fields where three would do (rows 1, 2, 5) - REJECTED by a CI test
