@@ -1,4 +1,4 @@
-# test-dotnet-result-pattern-with-union
+# test-dotnet-outcome-pattern-with-union
 
 An experiment, not a library: the **Outcome pattern** implemented the classic way versus built on the **C# 15 `union`** type (.NET 11), measured with [BenchmarkDotNet](https://benchmarkdotnet.org/) for speed and allocations.
 
@@ -48,7 +48,7 @@ Closed hierarchies, tuples and exceptions are out of scope.
 Each variant has its own test project, `tests/<Variant>.Tests/` (xunit v3, AwesomeAssertions, coverlet.MTP), with the same three files: `OutcomeTests.cs`, `ErrorTests.cs`, `ErrorCollectionTests.cs`. The five non-union suites are near-identical (record variants add equality and `ToString` tests; the struct variants add `default` tests); the two union suites differ only where the API does (`GetValue()`, no constructors, no `HasValue`/`TryGetValue` on the declared union).
 
 ```bash
-dotnet test --solution test-dotnet-result-pattern-with-union.slnx
+dotnet test --solution test-dotnet-outcome-pattern-with-union.slnx
 dotnet run .claude/skills/dotnet-tests/scripts/tests.cs -- coverage
 dotnet run .claude/skills/dotnet-tests/scripts/tests.cs -- mutation
 ```

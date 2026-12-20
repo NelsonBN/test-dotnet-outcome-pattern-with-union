@@ -57,7 +57,7 @@ jobs:
       run: dotnet build --configuration Release --no-restore
 
     - name: "Run tests"
-      run: dotnet test --solution test-dotnet-result-pattern-with-union.slnx --configuration Release --no-build --verbosity normal --results-directory ${{ github.workspace }}/${{ env.COVERAGE_REPORT_DIRECTORY }} -- --report-xunit-junit --coverlet --coverlet-output-format cobertura
+      run: dotnet test --solution test-dotnet-outcome-pattern-with-union.slnx --configuration Release --no-build --verbosity normal --results-directory ${{ github.workspace }}/${{ env.COVERAGE_REPORT_DIRECTORY }} -- --report-xunit-junit --coverlet --coverlet-output-format cobertura
 
     - name: "Combine Coverage Reports" # This is because one report is produced per project, and we want one result for all of them.
       uses: danielpalme/ReportGenerator-GitHub-Action@fd404d06b34ea07a99ad9bf691bfc0b2cb9fcdb4
