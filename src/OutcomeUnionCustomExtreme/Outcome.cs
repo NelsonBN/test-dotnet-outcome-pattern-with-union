@@ -43,12 +43,14 @@ public readonly struct Outcome<T> : IUnion
 
     public bool HasValue => IsSuccess || _isError;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(out T value)
     {
         value = _value!;
         return IsSuccess;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(out ImmutableArray<Error> value)
     {
         value = _isError && _errors.IsDefault ? [] : _errors;
@@ -106,6 +108,7 @@ public readonly struct Outcome(ImmutableArray<Error> errors) : IUnion
 
     public bool HasValue => _isError;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(out ImmutableArray<Error> value)
     {
         value = _isError && _errors.IsDefault ? [] : _errors;
