@@ -3,11 +3,11 @@ rem Mutation tests with Stryker.NET (local tool from .config/dotnet-tools.json).
 rem Run from anywhere. The HTML report is NOT opened unless you pass -o (or --open);
 rem with -o one report is opened per project. Every other argument goes to Stryker, for example:
 rem   mutation-tests.bat -o --since:main
-rem Projects listed in IGNORED are skipped: Stryker 5.1.0 cannot parse the C# 15 `union` declaration (ResultUnion).
+rem Projects listed in IGNORED are skipped: Stryker 5.1.0 cannot parse the C# 15 `union` declaration (OutcomeUnion).
 setlocal
 cd /d "%~dp0"
 
-set IGNORED=ResultUnion
+set IGNORED=OutcomeUnion
 set "OPEN="
 set "ARGS="
 :parse

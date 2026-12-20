@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+
+    <RootNamespace>Outcome.Benchmarks</RootNamespace>
+    <AssemblyName>Outcome.Benchmarks</AssemblyName>
+
+    <IsPackable>false</IsPackable>
+
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OutcomeClass\OutcomeClass.csproj" />
+    <ProjectReference Include="..\..\src\OutcomeRecordClass\OutcomeRecordClass.csproj" />
+    <ProjectReference Include="..\..\src\OutcomeStruct\OutcomeStruct.csproj" />
+    <ProjectReference Include="..\..\src\OutcomeReadonlyStruct\OutcomeReadonlyStruct.csproj" />
+    <ProjectReference Include="..\..\src\OutcomeRecordStruct\OutcomeRecordStruct.csproj" />
+    <ProjectReference Include="..\..\src\OutcomeUnion\OutcomeUnion.csproj" />
+    <ProjectReference Include="..\..\src\OutcomeUnionCustom\OutcomeUnionCustom.csproj" />
+    <ProjectReference Include="..\..\src\OutcomeUnionCustomExtreme\OutcomeUnionCustomExtreme.csproj" />
+  </ItemGroup>
+
+</Project>
