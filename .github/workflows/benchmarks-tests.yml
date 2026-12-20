@@ -122,8 +122,25 @@ jobs:
     - name: "Build"
       run: dotnet build ${{ env.BENCHMARKS_PROJECT }} --configuration Release --no-restore
 
+    # Same job settings on every run, so two runs are comparable:
+    # - fixed warmup / iteration / launch counts instead of BenchmarkDotNet's adaptive ones (adaptive counts change between runs)
+    # - pinned to core 1 (--affinity 2), because core 0 takes most of the OS interrupts
+    # - runtime knobs that add run-to-run variance are off: tiered compilation and dynamic PGO (code is fully optimized at first JIT, no
+    #   tier-up or instrumentation during the measurement), ReadyToRun (framework code is JIT-compiled the same way as ours), server and
+    #   concurrent GC (no background GC thread competing for the core)
+    # Trade-off: this measures fully optimized code without PGO. Default apps run with tiering and PGO, so absolute numbers can differ
+    # a little from production; the comparison between variants (same settings for all) is what this workflow is for.
     - name: "Run benchmarks"
-      run: dotnet run --project ${{ env.BENCHMARKS_PROJECT }} --configuration Release --no-build -- --filter '*.${{ matrix.name }}.*' --exporters github json --inProcess
+      env:
+        DOTNET_TieredCompilation: 0
+        DOTNET_TieredPGO: 0
+        DOTNET_ReadyToRun: 0
+        DOTNET_gcServer: 0
+        DOTNET_gcConcurrent: 0
+      run: >
+        dotnet run --project ${{ env.BENCHMARKS_PROJECT }} --configuration Release --no-build --
+        --filter '*.${{ matrix.name }}.*' --exporters github json --inProcess
+        --warmupCount 10 --iterationCount 25 --launchCount 1 --affinity 2
 
     - name: "Build benchmark report"
       if: success()
@@ -136,6 +153,9 @@ jobs:
           echo
           echo "- **Commit:** \`${GITHUB_SHA}\`"
           echo "- **Runner:** \`${RUNNER_OS}/${RUNNER_ARCH}\` (shared GitHub-hosted runner, results are indicative only)"
+          echo "- **Runner image:** \`${ImageOS:-unknown} ${ImageVersion:-unknown}\`, kernel \`$(uname -r)\`"
+          echo "- **CPU:** \`$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -1)\`, $(nproc) logical cores (compare runs only when the CPU is the same)"
+          echo "- **Job settings:** warmup 10, iterations 25, launch 1, core 1 only; TieredCompilation, TieredPGO, ReadyToRun, server GC and concurrent GC off"
           echo "- **Toolchain:** in-process (BenchmarkDotNet 0.15.8 does not support net11 yet, so isolation is reduced)"
           echo
           for file in "${BENCHMARKS_ARTIFACTS}"/results/*-report-github.md; do
@@ -181,3 +201,4 @@ jobs:
           ${{ env.BENCHMARKS_ARTIFACTS }}/**/*
           ${{ env.BENCHMARKS_REPORT }}
         if-no-files-found: error
+        retention-days: 30
