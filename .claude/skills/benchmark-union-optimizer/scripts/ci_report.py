@@ -1,6 +1,6 @@
 """Builds report data from the BenchmarkDotNet *-report-full-compressed.json files of a CI run.
 
-Usage: python .claude/skills/benchmark-union-optimizer/scripts/ci_report.py <artifacts-dir> [report|classify]
+Usage: python .claude/skills/benchmark-union-optimizer/scripts/ci_report.py <artifacts-dir> [report|classify|status]
 """
 import glob
 import json
@@ -60,6 +60,22 @@ def report(env, classes):
             print()
 
 
+def judge(ex, r):
+    """Returns (class, relative delta) of Extreme against another variant, or None when Extreme wins or ties."""
+    d = ex["mean"] - r["mean"]
+    extra_alloc = ex["alloc"] > r["alloc"]
+    if d <= 0 and not extra_alloc:
+        return None
+    noise = max(ex["ci"], r["ci"], ex["std"], r["std"])
+    rel = d / r["mean"] if r["mean"] else 0.0
+    if abs(d) < noise or (abs(rel) < 0.03 and not extra_alloc):
+        return "IRRELEVANT", rel
+    # Under 1 ns the loop overhead and code alignment dominate: one run cannot confirm it.
+    if max(ex["mean"], r["mean"]) < 1.0 or ex["ci"] / ex["mean"] > 0.05 or r["ci"] / r["mean"] > 0.05 or abs(d) < 2 * noise:
+        return "NEEDS RERUN", rel
+    return "CONFIRMED", rel
+
+
 def classify(env, classes):
     out = []
     for name, groups in classes.items():
@@ -70,23 +86,55 @@ def classify(env, classes):
             for r in rows:
                 if r is ex:
                     continue
-                d = ex["mean"] - r["mean"]
-                if d <= 0 and ex["alloc"] <= r["alloc"]:
-                    continue  # Extreme wins or ties
-                noise = max(ex["ci"], r["ci"], ex["std"], r["std"])
-                rel = d / r["mean"] if r["mean"] else 0
-                extra_alloc = ex["alloc"] > r["alloc"]
-                if abs(d) < noise or (abs(rel) < 0.03 and not extra_alloc):
-                    cls = "IRRELEVANT"
-                elif ex["ci"] / ex["mean"] > 0.05 or r["ci"] / r["mean"] > 0.05 or abs(d) < 2 * noise:
-                    cls = "NEEDS RERUN"
-                else:
-                    cls = "CONFIRMED"
-                out.append((rel, name, key, r["variant"], ex["mean"], r["mean"], ex["alloc"], r["alloc"], cls))
+                j = judge(ex, r)
+                if j:
+                    out.append((j[1], name, key, r["variant"], ex["mean"], r["mean"], ex["alloc"], r["alloc"], j[0]))
     for rel, name, key, v, em, om, ea, oa, cls in sorted(out, reverse=True):
-        print(f"{cls}\t{name}\t{key}\t{v}\tExtreme={em:.4f}\tOther={om:.4f}\tdelta={rel*100:+.1f}%\talloc {ea} vs {oa}")
+        print(f"{cls}	{name}	{key}	{v}	Extreme={em:.4f}	Other={om:.4f}	delta={rel*100:+.1f}%	alloc {ea} vs {oa}")
+
+
+def status(env, classes):
+    """Matrix scenario x variant: WINS (Extreme faster, equal or IRRELEVANT) or CONTINUE (lost), plus 'Loses to'."""
+    variants = ["RecordStruct", "Struct", "ReadonlyStruct", "Class", "RecordClass", "Union", BASE]
+    print("| Scenario | Extreme (ns / B) | " + " | ".join(variants) + " | Loses to |")
+    print("|---|---|" + "---|" * len(variants) + "---|")
+    wins = cont = 0
+    worst = []
+    for name, groups in classes.items():
+        for key, rows in groups.items():
+            ex = next((r for r in rows if r["variant"] == EXTREME), None)
+            if not ex:
+                continue
+            cells, loses = [], []
+            for v in variants:
+                r = next((x for x in rows if x["variant"] == v), None)
+                if not r:
+                    cells.append("n/a")
+                    continue
+                j = judge(ex, r)
+                dm = (ex["mean"] - r["mean"]) / r["mean"] * 100 if r["mean"] else 0
+                da = ex["alloc"] - r["alloc"]
+                if not j or j[0] == "IRRELEVANT":
+                    wins += 1
+                    cells.append(f"WINS ({dm:+.0f}%, {da:+d} B)")
+                else:
+                    cont += 1
+                    cells.append(f"CONTINUE {j[0]} ({dm:+.0f}%, {da:+d} B)")
+                    loses.append((dm, f"{v} {dm:+.0f}%"))
+                    worst.append((dm, f"{name[:-10]} {key}".strip(), v, j[0]))
+            lt = ", ".join(t for _, t in sorted(loses, reverse=True)) or "none"
+            label = (name[:-10] + (f" ({key})" if key else ""))
+            print(f"| {label} | {fmt(ex['mean'])} / {ex['alloc']} | " + " | ".join(cells) + f" | {lt} |")
+    print()
+    print(f"WINS: {wins}, CONTINUE: {cont}, LIMIT: 0")
+    print()
+    print("Rows still CONTINUE, worst first:")
+    print()
+    for dm, label, v, c in sorted(worst, reverse=True)[:25]:
+        print(f"- {label} vs {v}: {dm:+.0f}% ({c})")
 
 
 if __name__ == "__main__":
     env, classes = load(sys.argv[1])
-    (classify if len(sys.argv) > 2 and sys.argv[2] == "classify" else report)(env, classes)
+    mode = sys.argv[2] if len(sys.argv) > 2 else "report"
+    {"report": report, "classify": classify, "status": status}[mode](env, classes)
