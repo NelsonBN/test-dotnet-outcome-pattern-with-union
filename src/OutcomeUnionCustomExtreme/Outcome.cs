@@ -12,14 +12,9 @@ public readonly struct Outcome<T> : IUnion
     private readonly T? _value;
     private readonly ImmutableArray<Error> _errors;
 
-    // Do not remove: one byte holds the case (no value, success or error), so a read tests one field instead of two flags.
-    // It tells "created with errors" apart from default(Outcome<T>), which has no value, even when the errors array is default.
+    // Do not remove: it tells "created with errors" apart from default(Outcome<T>), which has no value, even when the errors array is default.
     // It keeps the constructor a plain store; the empty fallback happens on read.
-    private readonly byte _state;
-
-    private const byte NO_VALUE = 0;
-    private const byte SUCCESS = 1;
-    private const byte ERROR = 2;
+    private readonly bool _isError;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Outcome(T value)
@@ -30,26 +25,23 @@ public readonly struct Outcome<T> : IUnion
         }
 
         _value = value;
-        _state = SUCCESS;
+        IsSuccess = true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Outcome(ImmutableArray<Error> errors)
     {
         _errors = errors;
-        _state = ERROR;
+        _isError = true;
     }
 
-    public bool IsSuccess => _state == SUCCESS;
+    public readonly bool IsSuccess { get; }
 
-    public object? Value => _state switch
-    {
-        SUCCESS => _value,
-        ERROR => Errors,
-        _ => null
-    };
+    public object? Value => IsSuccess
+        ? _value
+        : _isError ? Errors : null;
 
-    public bool HasValue => _state != NO_VALUE;
+    public bool HasValue => IsSuccess || _isError;
 
     public bool TryGetValue(out T value)
     {
@@ -59,8 +51,8 @@ public readonly struct Outcome<T> : IUnion
 
     public bool TryGetValue(out ImmutableArray<Error> value)
     {
-        value = _state == ERROR && _errors.IsDefault ? [] : _errors;
-        return _state == ERROR;
+        value = _isError && _errors.IsDefault ? [] : _errors;
+        return _isError;
     }
 
     public T GetValue() => IsSuccess
