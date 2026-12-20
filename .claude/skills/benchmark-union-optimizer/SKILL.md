@@ -106,6 +106,7 @@ Analyze the BenchmarkDotNet results from a GitHub Actions run, explain why `Unio
    - Take the next `Todo` item from `plan.md`. Make only that change.
    - Check that the tests still pass. Push the branch and read the new benchmark run for the affected classes. Compare runs made with the same configuration.
    - Keep the change only if it is a real gain (not noise) with no correctness loss. Otherwise revert it and mark it `Failed` with the numbers.
+   - Judge the gain against the cost of the code. If the new code does not give a significant improvement, go back to the previous version, especially when the previous version is simpler, easier to maintain or less complex. A gain inside the noise never pays for extra fields, extra branches, helpers or comments that the next reader must understand. If a small gain is kept anyway, write in the commit and in `plan.md` why the extra complexity is worth it, with the numbers.
    - Commit each kept change on its own, with the gain in the message.
    - Repeat until every row is WINS or LIMIT.
 10. **Keep all documents up to date.** After EVERY change, kept or reverted, update before the next one:
@@ -128,6 +129,7 @@ Analyze the BenchmarkDotNet results from a GitHub Actions run, explain why `Unio
 
 - If artifacts are missing or incomplete, say what is missing. Do not guess.
 - Never present a noisy single-run difference as a confirmed regression.
+- Prefer the simpler code when the gain is not significant. Complexity that does not pay for itself is reverted, not kept "just in case".
 - Never mark LIMIT or "no further improvement" without the step 7 evidence.
 - Every LIMIT needs a clear "Why this cannot be improved" explanation. If you cannot explain it simply, you do not understand it well enough, so keep investigating.
 - Never change the benchmarks to make Extreme look better. Fixes to benchmark mistakes go in `plan.md` first and are applied separately.
