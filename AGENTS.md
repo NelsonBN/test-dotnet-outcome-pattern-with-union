@@ -67,7 +67,8 @@ dotnet run -c Release --project tests/Outcome.Benchmarks -- --filter "*CreatingV
 ```
 
 - BenchmarkDotNet 0.15.8 does not recognise the net11 moniker: always pass `--inProcess` (also used by CI) and state that caveat next to any numbers.
-- Always run benchmarks in `Release` without a debugger; `--job short` is a smoke run, not for published numbers.
+- Always run benchmarks in `Release` without a debugger; `--job short` is a smoke run (does it build and run?), never a source of numbers.
+- **Benchmark numbers come only from GitHub Actions.** Never use a local run for analysis, conclusions, optimization decisions, `README.md` or `docs/`: the local machine differs (CPU, OS, power, background load). Push the branch, wait for the `Benchmarks Tests` workflow and read its run (`gh run download <id>`). This rule wins over any skill or prompt that says to rerun locally.
 - Validate with the [`dotnet-lint`](.claude/skills/dotnet-lint/SKILL.md) skill (on demand: `dotnet run .claude/skills/dotnet-lint/scripts/lint.cs -- --scope changed --reset`; cross-platform, needs only the .NET SDK).
 - Tests (if a test project is ever added) follow the [`dotnet-tests`](.claude/skills/dotnet-tests/SKILL.md) skill; its Stop hook (also in `.claude/settings.json`) is a no-op while the repo has no test project, and `DOTNET_TESTS_HOOK=off` disables it. A test project mirrors its source project (`src/<P>/<P>.csproj` has `tests/<P>.Tests/<P>.Tests.csproj`, web projects also `tests/<P>.IntegrationTests/`; `src/<P>/<Folder>/<Name>.cs` has `tests/<P>.Tests/<Folder>/<Name>Tests.cs`).
 - A `Stop` hook in [`.claude/settings.json`](.claude/settings.json) (read by Claude Code, VS Code and the Copilot CLI) runs that scan whenever code changed and blocks ending the turn while the lines that differ from `HEAD` have any finding (the hook never checks other code) (after 3 consecutive blocks it lets the agent stop with a warning). `DOTNET_LINT_HOOK=off` disables it.
@@ -85,14 +86,14 @@ One class per scenario in `tests/Outcome.Benchmarks/` grouped in one folder per 
 
 ### Reporting results
 
-- Report Mean, Allocated, Gen0 and Ratio (vs custom union) plus CPU, OS and runtime; compare only within one run on one machine.
+- Report Mean, Allocated, Gen0 and Ratio (vs custom union) plus CPU, OS and runtime; compare only within one CI run (same runner, same job configuration); runs on different CPU models are not comparable, so record the CPU of every run.
 - Call out boxing/allocation differences explicitly.
 - Record conclusions in `README.md` whenever scenarios or results change.
 
 ## Boundaries
 
 - **NEVER** commit without human review; ask first. Commits are atomic Conventional Commits via the [`git-commit`](.claude/skills/git-commit/SKILL.md) skill.
-- **ALWAYS** build with zero warnings and run the affected benchmark with `--job short` before declaring work done.
+- **ALWAYS** build with zero warnings and run the affected benchmark locally with `--job short` as a smoke check before declaring work done (no numbers from it), and take every number you report from the CI run.
 - **NEVER** commit `BenchmarkDotNet.Artifacts/`, `bin/`, `obj/` or secrets.
 - **ALWAYS** test first (TDD) when an AI fixes or changes anything, whatever the source (ticket, review comment, instruction, debug finding): write the test that reproduces it, watch it fail (red), fix, watch the same test pass (green), then refactor. Never fix first and test afterwards; if it cannot be reproduced with a test, stop and ask. See the [`dotnet-tests`](.claude/skills/dotnet-tests/references/tdd-bug-workflow.md) skill.
 - Update this file and `README.md` when variants, scenarios, conventions or conclusions change.
