@@ -1,0 +1,203 @@
+# Plan: make UnionCustomExtreme beat the other variations
+
+Source data: CI run 50646967104 (`report.md`). Classification and causes: `analysis.md`. Cells: `status.md`.
+Order: severity first, Extreme first. Skipped on purpose: IRRELEVANT rows.
+
+How to measure every item (project rule): push the branch, let the `Benchmarks Tests` workflow run, read the new run with `.claude/skills/benchmark-union-optimizer/scripts/ci_report.py`. No local numbers. Compare only runs made with the same workflow settings (the pinned settings came after run 50646967104, so the first run on this branch is the new reference, not a comparison with 50646967104).
+
+Research used (step 5 of the skill):
+- A declared union lowers to a struct with one `object? Value` field and boxes value cases. Extreme avoids this with real fields and `HasValue`/`TryGetValue` ([C# 15 union types](https://devblogs.microsoft.com/dotnet/csharp-15-union-types/)). Nothing to gain there.
+- Throw inside a hot method makes it bigger and less likely to inline. Moving it to a `[DoesNotReturn]`, `NoInlining` helper is the usual fix ([ThrowHelper pattern](https://andrewlock.net/exploring-dotnet-6-part-11-callerargumentexpression-and-throw-helpers)).
+- JIT struct promotion: the classic rule is at most 4 fields and no nested structs; physical promotion generalizes it ([dotnet/runtime #76928](https://github.com/dotnet/runtime/issues/76928)).
+
+## Items that change Extreme
+
+### 1. Replace the two flags by one state byte (value result)
+- Severity: Critical
+- Status: Todo
+- Variation / method / scenario: `OutcomeUnionCustomExtreme.Outcome<T>`; `SwitchingValue` (`Success=True` and `False`), `TryGettingValue`, `GettingValue`, `CheckingIsSuccessValue`, `CheckingHasValueValue`
+- Problem (numbers from the report): switching success 1.46 ns against 0.64 ns for Struct (+129 %); switching error 4.31 ns against 3.44 ns (+25 %); `GetValue` 1.05 ns against 0.94 ns (+11 %).
+- Cause (file:line): `Outcome.cs:16-17,38` keeps `_isError` and the `IsSuccess` backing field as two bools, and `HasValue` (`Outcome.cs:44`) and `Value` (`Outcome.cs:40-42`) read both. Struct has one bool.
+- Change: one `private readonly byte _state` (0 = default, 1 = success, 2 = error). `IsSuccess => _state == 1`, `HasValue => _state != 0`, `TryGetValue(out ImmutableArray<Error>)` returns `_state == 2`. Same public API and same `default` behavior (no value). The constructor stays a plain store.
+- Expected gain: fewer loads and one compare per read; 3 fields like Struct. Switching success should move toward Struct (about 0.6 to 0.9 ns). Uncertain until measured.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: none for callers. Private layout changes (24 B stays 24 B). `IsSuccess` stops being an auto-property (`readonly` struct rule in AGENTS.md concerns `OutcomeReadonlyStruct` only). Needs a DTO check (item 12).
+- How to verify: existing 434 tests (`default` and `null` cases are covered) plus the CI run of `SwitchingValue`, `GettingValue`, `TryGettingValue`, `CheckingIsSuccessValue`, `CheckingHasValueValue`.
+
+### 2. Drop the `_isError &&` test in `TryGetValue(out ImmutableArray<Error>)`
+- Severity: High
+- Status: Todo
+- Variation / method / scenario: `Outcome<T>` and void `Outcome`; `TryGettingErrorsValue`/`Void` (1 and 5 errors), `SwitchingValue`/`Void` error branch
+- Problem (numbers from the report): 3.44 ns against 2.78 ns for RecordStruct (+24 %), 2.86 ns for Class (+20 %); against Custom 3.43 ns against 3.13 ns for the value result (+10 %).
+- Cause (file:line): `Outcome.cs:54` and `Outcome.cs:111` test `_isError` and then `_errors.IsDefault`. `src/OutcomeStruct/Outcome.cs:41` tests only `IsDefault`. A success always has a default `_errors`, and a default array already becomes the empty one.
+- Change: `value = _errors.IsDefault ? [] : _errors; return _isError;` (or `_state == 2` after item 1).
+- Expected gain: one compare and branch fewer on an error read; about 0.2 to 0.4 ns of 3.4 ns.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: none. Same results for success (empty, false), error (array, true) and default array (empty, true); the tests `Given_DefaultErrorsArray_*` and `Given_SuccessfulOutcome_When_TryGetValueErrors_*` cover it.
+- How to verify: `TryGettingErrorsValue`, `TryGettingErrorsVoid`, `SwitchingValue` (`Success=False`) in CI.
+
+### 3. `AggressiveInlining` on the read members
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: `Outcome<T>` and `Outcome`; `TryGetValue` (both), `HasValue`, `IsSuccess`, `GetValue`, `Errors`
+- Problem (numbers from the report): switching error 4.31 ns against 3.44 ns for Struct (+25 %); `HasValue` and `IsSuccess` +12 to +59 % (under 1 ns, NEEDS RERUN).
+- Cause (file:line): `Outcome.cs:44-64,105-120` have no inlining hint. Only creation members have it (`Outcome.cs:19,31,66-92`).
+- Change: add `[MethodImpl(MethodImplOptions.AggressiveInlining)]` to those members, after items 1 and 2 (smaller bodies inline better).
+- Expected gain: Low to medium; the JIT probably inlines the tiny ones already.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: larger callers, no behavior change.
+- How to verify: same classes as items 1 and 2.
+
+### 4. Throw helpers for `GetValue` and `Errors`
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: `Outcome<T>` (`GetValue`, `Errors`), `Outcome` (`Errors`); `GettingValue`, `GettingErrorsValue`/`Void`
+- Problem (numbers from the report): `GetValue` 1.05 ns against 0.94 ns (+11 %); `GettingErrorsVoid` with 1 error 0.47 ns against 0.31 ns (+50 %, but Custom is identical code, see item 7).
+- Cause (file:line): `Outcome.cs:58-64,117-119` have the `throw new InvalidOperationException(...)` inline in the expression-bodied member.
+- Change: `[DoesNotReturn] [MethodImpl(NoInlining)] private static void ThrowNoValue()` / `ThrowNoErrors()` with the exact same messages (tests assert them), and use them in the failure arms.
+- Expected gain: smaller hot path, easier inlining. Unknown size.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: the stack trace gains one frame at the top. Messages and exception type stay.
+- How to verify: `GettingValue`, `GettingErrors*` in CI; the 434 tests.
+
+### 5. Void result: plain readonly field instead of an auto-property with an initializer
+- Severity: Low
+- Status: Todo
+- Variation / method / scenario: void `Outcome`; `CheckingIsSuccessVoid`, `CheckingHasValueVoid`, `GettingErrorsVoid`
+- Problem (numbers from the report): `CheckingHasValueVoid` 0.16 to 0.19 ns against 0.12 to 0.16 ns (+12 to +37 %, under 1 ns, NEEDS RERUN).
+- Cause (file:line): `Outcome.cs:103` `private bool _isError { get; } = true;` and `Outcome.cs:115` `IsSuccess => !_isError`.
+- Change: store the success flag instead (`_isSuccess`, set false by the constructor... only if `default` stays a success), or use the state byte of item 1 so the void and value layouts match. Pick after item 1 is measured.
+- Expected gain: Low.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: `default(Outcome).IsSuccess` must stay `true` (AGENTS.md deviation list).
+- How to verify: `CheckingIsSuccessVoid`, `CheckingHasValueVoid` in CI.
+
+## Verify first (NEEDS RERUN)
+
+### 6. Sub-nanosecond rows: success creation, `HasValue`, `IsSuccess`
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: `CreatingSuccessVoid` (Extreme 0.63 ns against Custom 0.0006 ns), `CreatingValue` (0.35 ns against RecordStruct 0.15 ns), `CheckingHasValue*`, `CheckingIsSuccess*`
+- Problem (numbers from the report): up to +134 % on values under 1 ns. Custom 0.0006 ns means the JIT removed the work, so the row says nothing.
+- Cause (file:line): not known; loop overhead, code alignment and removed work are all possible.
+- Change: none yet. Run the workflow twice on the same commit and compare the two runs.
+- Expected gain: tells which of these rows are real.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: none.
+- How to verify: `gh workflow run "Benchmarks Tests" --ref perf/union-extreme` twice, then `gh run download <id> -D <dir>` and `python .claude/skills/benchmark-union-optimizer/scripts/ci_report.py <dir> classify` for both and compare the rows.
+
+### 7. Losses against code that is identical to Extreme
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: `GettingErrorsVoid` (1 error): Extreme 0.469 ns against Custom 0.320 ns (+46 %, CONFIRMED in this run) although the read code is the same; `GettingErrorsValue` (1 error) +9 %; `ImplicitFromArrayVoid` +7 %
+- Problem (numbers from the report): the code is identical, so a gap means layout, alignment or run noise, not logic.
+- Cause (file:line): `Outcome.cs:115-119` equals `src/OutcomeUnionCustom/Outcome.cs`. Not a code difference.
+- Change: none. If the gap shows again in the repeat run (item 6), look at the disassembly (item 8) for alignment and register use.
+- Expected gain: shows how large the noise floor of the CI runner is.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: none.
+- How to verify: the two CI runs of item 6.
+
+### 8. Disassembly of the read members (needs a benchmark change, applied separately)
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: Extreme and Struct, `SwitchingValue`, `TryGettingErrorsValue`
+- Problem (numbers from the report): the cause of rows 1 to 4 in `analysis.md` is a hypothesis (promotion, branches) until the generated code is seen.
+- Cause (file:line): unknown.
+- Change: add `[DisassemblyDiagnoser]` to those two benchmark classes (not applied: benchmarks are only changed on a separate decision). Read the disassembly from the CI artifact.
+- Expected gain: turns the hypotheses into facts and gives the evidence a LIMIT entry needs.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: longer CI jobs; disassembly with `--inProcess` may be limited. Check before relying on it.
+- How to verify: the artifact of the run contains the `*-asm.md` files.
+
+## Benchmark design (apply separately, not to favour Extreme)
+
+### 9. `Union_*` read rows are hoisted by the JIT
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: all `*_Union` read benchmarks
+- Problem (numbers from the report): 0.003 to 0.3 ns, so the type check is not measured; the Extreme-against-Union ratios (up to +1800 %) are meaningless.
+- Cause (file:line): the benchmark field never changes inside the loop, so the JIT hoists the check.
+- Change: read the benchmark input through a non-constant path, for example `[Params]` driven state or an array of results indexed by a changing counter. Applies to every variant in the class.
+- Expected gain: honest numbers for the declared union.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: changes the benchmark for all variants at once (AGENTS.md rule); previous runs are not comparable.
+- How to verify: Union read rows move above 0.5 ns.
+
+### 10. Add a mixed success/error scenario
+- Severity: Low
+- Status: Todo
+- Variation / method / scenario: new `Switching` scenario
+- Problem (numbers from the report): every row uses one state; the branch predictor always wins. Real code mixes both.
+- Cause (file:line): `tests/Outcome.Benchmarks/Switching/*` use one `Success` value per run.
+- Change: a scenario that reads an array of mixed results.
+- Expected gain: shows the cost of a wrong branch on each design.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: a new scenario on every variant.
+- How to verify: runs in CI like the others.
+
+## Whole implementation
+
+### 11. `Match`, `Map`, `Bind`
+- Severity: Low
+- Status: Todo
+- Variation / method / scenario: all variants (the AGENTS.md "Planned, not yet written" list)
+- Problem (numbers from the report): none; no data yet.
+- Cause (file:line): not implemented.
+- Change: add to every variant at once, with `static` lambdas and no closures in the benchmarks. Out of scope until the user decides.
+- Expected gain: none now.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: a new public API on all eight projects.
+- How to verify: a `Matching` benchmark class.
+
+### 12. DTO use check before any layout change
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: Extreme, before items 1 and 5
+- Problem (numbers from the report): none; a safety item. The library must stay usable as a DTO.
+- Cause (file:line): not verified. The structs have no serializer attributes, so `System.Text.Json` may not rebuild them without a converter. The test shows the current behavior.
+- Change: add a test (first, TDD) that shows how an `Outcome<T>` and `Outcome` round-trip with `System.Text.Json` for Extreme and Custom, and keep it green through items 1 and 5.
+- Expected gain: none; protects the purpose of the library.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: documents a current gap if the round trip does not work.
+- How to verify: the new test in `tests/OutcomeUnionCustomExtreme.Tests`.
+
+## Trade-offs (not applied without approval)
+
+### 13. Zero-copy `ImmutableArray` from the caller's array
+- Severity: High
+- Status: Todo
+- Variation / method / scenario: `From(Error[])`, `From(List<Error>)`, implicit operators
+- Problem (numbers from the report): `ImplicitFromArray` 12.2 to 16.8 ns and 64 B for 5 errors; most of it is the copy.
+- Cause (file:line): `Outcome.cs:70,73,79` copy once (`[.. errors]`), as AGENTS.md requires.
+- Change: `ImmutableCollectionsMarshal.AsImmutableArray(errors)` avoids the copy.
+- Expected gain: large on array and list rows (the copy and 64 B allocation go away).
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: breaks the rule "every overload copies its input once". The caller can change the array afterwards, so the result is no longer immutable. Needs your approval and a change of the AGENTS.md rule for all variants.
+- How to verify: `ImplicitFromArray*`, `CreatingErrorsFromArray*` in CI.
+
+### 14. Store a single error without an array
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: `From(Error)`, `CreatingError*`, `ImplicitFromError*`
+- Problem (numbers from the report): 5.8 to 7.9 ns and 32 B for one error; the array is the whole allocation.
+- Cause (file:line): `Outcome.cs:67` `new([error])`.
+- Change: keep one `Error` inline and build the array only when read.
+- Expected gain: removes the 32 B allocation for the common one-error case.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: breaks "same storage: `ImmutableArray<Error>` errors" and makes the struct larger (about 8 B more); reads need a branch. Needs your approval.
+- How to verify: `CreatingError*`, `ImplicitFromError*`, plus the read classes (they may get slower).
+
+## Done
+
+### 15. Pin the benchmark job and runtime settings
+- Severity: Medium
+- Status: Done
+- Variation / method / scenario: workflow `Benchmarks Tests`
+- Problem (numbers from the report): adaptive counts and tiering differ between runs, so repeat runs do not compare.
+- Cause (file:line): `.github/workflows/benchmarks-tests.yml` ran the default job with default runtime settings.
+- Change: fixed warmup, iteration and launch counts, core affinity, and tiered compilation, PGO, ReadyToRun, server and concurrent GC off (commit `dc69d73`).
+- Expected gain: lower run-to-run difference. Not measured yet.
+- Actual gain (after implementing, from a new benchmark run): pending the first run on this branch.
+- Risk / trade-off: measures fully optimized code without PGO.
+- How to verify: two runs on the same commit, difference under 3 % on rows above 1 ns.
