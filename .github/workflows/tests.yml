@@ -60,7 +60,7 @@ jobs:
       run: dotnet test --solution test-dotnet-result-pattern-with-union.slnx --configuration Release --no-build --verbosity normal --results-directory ${{ github.workspace }}/${{ env.COVERAGE_REPORT_DIRECTORY }} -- --report-xunit-junit --coverlet --coverlet-output-format cobertura
 
     - name: "Combine Coverage Reports" # This is because one report is produced per project, and we want one result for all of them.
-      uses: danielpalme/ReportGenerator-GitHub-Action@861674232075b2c6bd1405a04c4bb9b150653e81
+      uses: danielpalme/ReportGenerator-GitHub-Action@fd404d06b34ea07a99ad9bf691bfc0b2cb9fcdb4
       with:
         reports: "**/coverage.cobertura.*.xml" # REQUIRED # The coverage reports that should be parsed (separated by semicolon). Globbing is supported.
         targetdir: "${{ github.workspace }}" # REQUIRED # The directory where the generated report should be saved.
@@ -92,7 +92,7 @@ jobs:
         thresholds: "10 30"
 
     - name: "Add Coverage in PR Comment"
-      uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88
+      uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe
       if: github.event_name == 'pull_request'
       with:
         header: coverage-report
@@ -108,7 +108,7 @@ jobs:
         if-no-files-found: error
 
     - name: "Publish Test Results"
-      uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a
+      uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525
       if: always()
       with:
         name: "Test Results"
@@ -116,7 +116,7 @@ jobs:
         reporter: java-junit
 
     - name: "Publish Test Summary"
-      uses: EnricoMi/publish-unit-test-result-action@7622c5bf3d112a72ab4fa3951c2aa5723d8ab92d
+      uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f
       if: always()
       with:
         check_name: "Test Summary"
