@@ -631,3 +631,27 @@ Same-CPU pairs, reference against after run 2 (Extreme Mean in ns):
 Noise check: runs 1 and 2 are the same commit. On the same CPU they differ by about 2 % on rows above 1 ns (`CreatingErrorValue` 6.82 against 6.93 ns, `CreatingErrorsFromHashSetValue` +0.2 %, `SwitchingVoid` 4.03 against 3.97 ns, `GettingErrorsValue` 0.530 against 0.532 ns). Rows near or under 0.3 ns jump more (`CreatingValue` 0.31 against 0.04 ns), so they stay NEEDS RERUN.
 
 Result: the change gave no gain where it was meant to (`SwitchingValue` success 1.370 against 1.375 ns), made `SwitchingValue` on error 15 % slower (4.37 against 5.03 ns) and `GettingErrorsValue` slower by 0.2 ns (reproduced in both after runs). It was reverted (commit 428cfe2).
+
+## 2026-12-20: plan item 3 (`AggressiveInlining` on `TryGetValue`) measured in CI
+
+| Run | Commit | Meaning |
+|---|---|---|
+| 50658489242 | 25a2e47 | reference |
+| 50687840172 | 75e6794 | after item 3, PR run |
+| 50687834782 | 75e6794 | after item 3, manual run (same commit) |
+
+Same-CPU pair, EPYC 7763, `SwitchingVoid` (Extreme Mean): error 4.07 -> 0.95 ns (-77 %), success 4.06 -> 0.62 ns (-85 %). Few other classes landed on the same CPU in both runs, so the Extreme/Struct ratio inside one class (same machine, same run) is the main evidence:
+
+| Scenario | Reference | After, run 1 | After, run 2 |
+|---|---:|---:|---:|
+| SwitchingVoid, success | 1.2x | 0.2x | 0.1x |
+| SwitchingVoid, error | 1.3x | 0.3x | 0.4x |
+| TryGettingErrorsValue (1 and 5 errors) | 1.0x | 0.2x | 0.3x |
+| TryGettingErrorsVoid (1 and 5 errors) | 1.0x | 0.0x | 0.2x |
+| SwitchingValue, error | 1.2x | 0.2x | 0.4x |
+| SwitchingValue, success | 2.2x | n/a (Struct row removed by the JIT) | 1.9x |
+| GettingValue, GettingErrors, Checking* | about 1.0x | about 1.0x | about 1.0x |
+
+Reads that were not touched stay where they were (`GettingValue` about 1.0x, `CheckingIsSuccess` about 1.0x). `status.md` goes from 210 WINS / 98 CONTINUE (reference) to 231 / 77 (run 1) and 235 / 73 (run 2). The noise between two runs of one commit on one CPU is about 2 %, far below these gaps.
+
+Caveat: this workflow runs with `TieredCompilation`, `TieredPGO` and `ReadyToRun` off. Without PGO the JIT did not inline the other variations' `TryGetValue`, so part of the gap is the benchmark setting. Plan item 17 checks it under default settings.

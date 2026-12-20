@@ -10,6 +10,10 @@ One run per class on a shared AMD EPYC 7763 runner, default job. Every statement
 - Extreme loses on read paths against the plain structs and classes. This is shared with Custom. The real, confirmed losses are `switch` consumption and `TryGetValue(out ImmutableArray)` (1 to 4 ns scale). The sub-nanosecond rows (`HasValue`, `IsSuccess`, success creation) are at the measurement floor and need a rerun before anyone acts on them.
 - 44 scenario rows times 7 other variants give 308 comparisons. Extreme was not faster in 126 of them: 38 IRRELEVANT, 52 NEEDS RERUN, 36 CONFIRMED. So `status.md` has 220 WINS (faster, equal or IRRELEVANT) and 88 CONTINUE.
 
+## Update after plan item 3 (runs 50687840172 and 50687834782)
+
+Marking the three `TryGetValue` methods with `AggressiveInlining` removed most of the read-path losses: `SwitchingVoid` 4.07 -> 0.95 ns (error) and 4.06 -> 0.62 ns (success) on the same EPYC 7763, and Extreme is now 0.1x to 0.4x of Struct on `Switching*` (error) and `TryGetting*`. So R3 (no inlining hint) was the real cause for these rows, and R1 and R2 were not. What is still open: `SwitchingValue` success (1.9x Struct), `GettingValue` and `GettingErrors*` (about 1.0x), and the sub-nanosecond `Checking*` rows. The workflow's pinned settings (tiering and PGO off) may exaggerate the gain: plan item 17.
+
 ## Classification rules
 
 - IRRELEVANT: the difference is under the noise (Error or StdDev) or under 3 % of Mean, and allocations are equal.
@@ -46,7 +50,7 @@ Against `Union` (the declared union) Extreme shows large ratios on reads (for ex
 - `OutcomeStruct` stores `_value`, `_errors` and one bool (3 fields). The classic JIT promotion allows at most 4 fields and does not promote nested structs; the newer "physical promotion" removes both limits ([dotnet/runtime #76928](https://github.com/dotnet/runtime/issues/76928)). Whether .NET 11.0.1 still loses the promotion for Extreme (4 fields plus the nested `ImmutableArray`) is not known. This hypothesis was tested (plan item 1, one state byte, three fields) and rejected: success `switch` stayed at 1.37 ns (2.19x Struct) and the error paths got slower. The gap to Struct is not the number of fields. The disassembly (plan item 8) is the next step to find the real cause.
 - `HasValue` (`Outcome.cs:44`) reads both flags: `IsSuccess || _isError`.
 
-### R3. Read members are not marked for inlining and throw inline (rows 1, 2, 5)
+### R3. Read members are not marked for inlining and throw inline (rows 1, 2, 5) - inlining part CONFIRMED (item 3)
 
 - `AggressiveInlining` is on constructors, `From(...)` and the implicit operators only (`Outcome.cs:19,31,66-92`). `TryGetValue`, `GetValue`, `Errors`, `HasValue` and `Value` have none.
 - `GetValue` (`Outcome.cs:58-60`) and `Errors` (`Outcome.cs:62-64`) contain `throw new InvalidOperationException(...)` inside the method. That makes the method bigger and the JIT weighs a `throw` against inlining. A `[DoesNotReturn]` throw helper keeps the hot path small.

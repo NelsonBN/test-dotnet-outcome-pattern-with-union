@@ -38,13 +38,13 @@ Research used (step 5 of the skill):
 
 ### 3. `AggressiveInlining` on the read members
 - Severity: Medium
-- Status: Todo
+- Status: Done
 - Variation / method / scenario: `Outcome<T>` and `Outcome`; `TryGetValue` (both), `HasValue`, `IsSuccess`, `GetValue`, `Errors`
 - Problem (numbers from the report): switching error 4.31 ns against 3.44 ns for Struct (+25 %); `HasValue` and `IsSuccess` +12 to +59 % (under 1 ns, NEEDS RERUN).
 - Cause (file:line): `Outcome.cs:44-64,105-120` have no inlining hint. Only creation members have it (`Outcome.cs:19,31,66-92`).
 - Change: add `[MethodImpl(MethodImplOptions.AggressiveInlining)]` to those members, after items 1 and 2 (smaller bodies inline better).
 - Expected gain: Low to medium; the JIT probably inlines the tiny ones already.
-- Actual gain (after implementing, from a new benchmark run):
+- Actual gain (after implementing, from a new benchmark run): large. Same CPU (EPYC 7763), `SwitchingVoid` error 4.07 -> 0.95 ns and success 4.06 -> 0.62 ns. Extreme/Struct inside one class: `TryGettingErrorsValue` 1.0x -> 0.2 to 0.3x, `TryGettingErrorsVoid` 1.0x -> 0.0 to 0.2x, `SwitchingValue` error 1.2x -> 0.2 to 0.4x. `SwitchingValue` success is still 1.9x Struct. Two runs agree (50687840172, 50687834782). Applied to the three `TryGetValue` methods only; `HasValue` and `IsSuccess` were not touched (the attribute does not go on a property, and tiny getters inline anyway). Commit 75e6794.
 - Risk / trade-off: larger callers, no behavior change.
 - How to verify: same classes as items 1 and 2.
 
@@ -213,3 +213,15 @@ Research used (step 5 of the skill):
 - Actual gain (after implementing, from a new benchmark run):
 - Risk / trade-off: a fixed-hardware runner costs money; retrying wastes CI minutes.
 - How to verify: the share of Extreme rows with a same-CPU pair between two runs rises towards 100 %.
+
+### 17. Check item 3 under default runtime settings
+- Severity: High
+- Status: Todo
+- Variation / method / scenario: workflow `Benchmarks Tests`; `Switching*`, `TryGetting*`
+- Problem (numbers from the report): the pinned job turns tiering, PGO and ReadyToRun off. Item 3 may win mostly because the other variations' `TryGetValue` is not inlined without PGO (Extreme 0.2x to 0.4x of Struct).
+- Cause (file:line): `.github/workflows/benchmarks-tests.yml`, "Run benchmarks" step `env`.
+- Change: add a `workflow_dispatch` input (for example `default_runtime: true`) that skips the DOTNET_* variables, run once on the current commit, compare the Extreme/Struct ratios. If the gain shrinks a lot, decide with the user whether the workflow settings should change or both modes should be reported.
+- Expected gain: tells whether item 3 helps real applications or only the pinned setup.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: one more CI run of about 40 minutes.
+- How to verify: Extreme/Struct ratio in `SwitchingVoid` and `TryGettingErrorsValue` under default settings.
