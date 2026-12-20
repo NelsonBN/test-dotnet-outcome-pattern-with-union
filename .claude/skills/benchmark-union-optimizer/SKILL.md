@@ -1,7 +1,7 @@
 ---
 name: benchmark-union-optimizer
 description: 'Analyze BenchmarkDotNet results from a GitHub Actions run, explain why UnionCustomExtreme loses to the other Outcome variations, and improve it one atomic change at a time until it wins or reaches a proven limit, keeping docs/benchmarks/report.md, analysis.md, plan.md, limits.md and status.md in sync. Use this whenever the user mentions benchmark results, a CI benchmark run or run ID, Extreme or UnionCustomExtreme, why a variation is slower or allocates more, ratios against UnionCustom, union performance in .NET 11 / C# 15, JIT, inlining, struct layout, or asks to optimize the Outcome pattern, even if they do not name the skill.'
-argument-hint: '[run id or run URL]'
+argument-hint: '[GitHub Actions run id or URL of the current benchmark result]'
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob, WebSearch
 ---
 
@@ -25,11 +25,12 @@ Analyze the BenchmarkDotNet results from a GitHub Actions run, explain why `Unio
 - The library works as a DTO. It moves between layers and APIs, so it may need to be serialized (for example with System.Text.Json).
 - The implementation uses the union feature of .NET 11 (C# 15). It is new and may be in preview. Check the current docs and the compiler output before you assume how it behaves or how it is lowered.
 - The benchmarks compare implementations of this pattern. Extreme is the most optimized custom variation. It should be the fastest, but it loses.
-- Results come from one run on a shared runner. A loss may be noise. The run ID or URL comes from the user (the argument); the PR #5 run `50646967104` of `NelsonBN/test-dotnet-outcome-pattern-with-union` is the worked example.
+- Results come from one run on a shared runner. A loss may be noise. The run to analyze is always the current benchmark result of the GitHub Actions workflow `Benchmarks Tests`, given by the user as a run ID or URL (the argument). Never reuse a run from an earlier conversation or from the docs: results go stale after every push.
 - Read `AGENTS.md` first: it fixes the variants, the API and the benchmark rules, and it wins over this skill when they disagree.
 
 ## Steps
 
+0. **Ask for the current result first.** If the user gave no run ID or URL, ask: "Which GitHub Actions benchmark run should I analyze? Send the run ID or URL of the current `Benchmarks Tests` run." Do not start the analysis until you have it. If the user says "the latest", list the runs (`gh run list --workflow "Benchmarks Tests" --limit 5`), show the candidates with branch, commit and date, and confirm which one before you download anything. A run that failed or is still running is not a result: say so and ask again.
 1. **Get the results** with the `gh` CLI (`gh run view`, `gh run download -D <scratch dir>`). Prefer the job summary and the BenchmarkDotNet markdown/CSV/JSON artifacts. Use the logs only if there are no artifacts. The script `scripts/ci_report.py <dir> [report|classify]` reads the `*-report-full-compressed.json` files and prints normalized tables and the classification below, so the numbers are reproducible.
 2. **Clean and normalize** the data into `docs/benchmarks/report.md`:
    - One short environment header (CPU, OS, .NET version, job, GC mode).
