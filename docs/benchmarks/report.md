@@ -672,3 +672,17 @@ Runs on commit 83a2adc (same code as 75e6794 for `src/`): 50700835727 with `defa
 | GettingErrorsValue | 0.6x | n/a | 0.6x (0.4) |
 
 The gain does not depend on the pinned settings. With tiering and PGO on, Extreme is still 0.0x to 0.6x of Struct on the error and `switch` paths, so the other variations' `TryGetValue` is slower than Extreme's even with PGO. The `SwitchingValue` error gap is smaller in default mode (0.6x against 0.3x). Rows at 0.00 ns mean the JIT folded the work; they only say "not measurable". Runs landed on different CPUs, so only the in-class ratios are used here.
+
+## 2026-12-21: plan item 4 (throw helpers) measured in CI
+
+Runs on commit 2906aae: 50710038942 (PR) and 50710036252 (manual), pinned settings. Compared with the three pinned runs after item 3 (50687840172, 50687834782, 50700839441). The runs landed on different CPUs, so the Extreme/Struct ratio inside each class is used.
+
+| Scenario | After item 3 (three runs) | After item 4 (two runs) |
+|---|---|---|
+| GettingValue, Extreme ns | 0.56, 1.11, 0.70 | 0.84, 0.65 |
+| SwitchingValue success, ratio to Struct | 1.9x, 2.6x | 2.2x |
+| GettingErrorsValue, ratio to Struct | 1.0x, 1.0x | 1.2x (one run) |
+| GettingErrorsVoid, Extreme ns | 0.91, 0.66, 0.69 | 0.94, 0.46 |
+| SwitchingVoid, TryGetting*, ratio to Struct | 0.0x to 0.4x | 0.0x to 0.3x |
+
+The spread between the three item 3 runs is as large as the difference to the item 4 runs, so there is no gain. The change was reverted (see `plan.md` item 4).

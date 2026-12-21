@@ -50,7 +50,7 @@ Against `Union` (the declared union) Extreme shows large ratios on reads (for ex
 - `OutcomeStruct` stores `_value`, `_errors` and one bool (3 fields). The classic JIT promotion allows at most 4 fields and does not promote nested structs; the newer "physical promotion" removes both limits ([dotnet/runtime #76928](https://github.com/dotnet/runtime/issues/76928)). Whether .NET 11.0.1 still loses the promotion for Extreme (4 fields plus the nested `ImmutableArray`) is not known. This hypothesis was tested (plan item 1, one state byte, three fields) and rejected: success `switch` stayed at 1.37 ns (2.19x Struct) and the error paths got slower. The gap to Struct is not the number of fields. The disassembly (plan item 8) is the next step to find the real cause.
 - `HasValue` (`Outcome.cs:44`) reads both flags: `IsSuccess || _isError`.
 
-### R3. Read members are not marked for inlining and throw inline (rows 1, 2, 5) - inlining part CONFIRMED (item 3)
+### R3. Read members are not marked for inlining and throw inline (rows 1, 2, 5) - inlining part CONFIRMED (item 3), throw part REJECTED (item 4: no gain)
 
 - `AggressiveInlining` is on constructors, `From(...)` and the implicit operators only (`Outcome.cs:19,31,66-92`). `TryGetValue`, `GetValue`, `Errors`, `HasValue` and `Value` have none.
 - `GetValue` (`Outcome.cs:58-60`) and `Errors` (`Outcome.cs:62-64`) contain `throw new InvalidOperationException(...)` inside the method. That makes the method bigger and the JIT weighs a `throw` against inlining. A `[DoesNotReturn]` throw helper keeps the hot path small.

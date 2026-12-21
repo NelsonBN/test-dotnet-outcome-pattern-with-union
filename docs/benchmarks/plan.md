@@ -50,13 +50,13 @@ Research used (step 5 of the skill):
 
 ### 4. Throw helpers for `GetValue` and `Errors`
 - Severity: Medium
-- Status: Todo
+- Status: Failed
 - Variation / method / scenario: `Outcome<T>` (`GetValue`, `Errors`), `Outcome` (`Errors`); `GettingValue`, `GettingErrorsValue`/`Void`
 - Problem (numbers from the report): `GetValue` 1.05 ns against 0.94 ns (+11 %); `GettingErrorsVoid` with 1 error 0.47 ns against 0.31 ns (+50 %, but Custom is identical code, see item 7).
 - Cause (file:line): `Outcome.cs:58-64,117-119` have the `throw new InvalidOperationException(...)` inline in the expression-bodied member.
 - Change: `[DoesNotReturn] [MethodImpl(NoInlining)] private static void ThrowNoValue()` / `ThrowNoErrors()` with the exact same messages (tests assert them), and use them in the failure arms.
 - Expected gain: smaller hot path, easier inlining. Unknown size.
-- Actual gain (after implementing, from a new benchmark run):
+- Actual gain (after implementing, from a new benchmark run): none beyond the noise. Runs 50710038942 and 50710036252 (commit 2906aae) against the item 3 runs 50687840172, 50687834782 and 50700839441 (same pinned settings). `GettingValue` 0.56 to 1.11 ns before, 0.65 and 0.84 ns after. `SwitchingValue` success 1.9x to 2.6x of Struct before, 2.2x after. `GettingErrorsValue` 1.0x before, 1.2x in one run after. Each of these moves more between the three item 3 runs than between item 3 and item 4. Reverted (the old code is simpler).
 - Risk / trade-off: the stack trace gains one frame at the top. Messages and exception type stay.
 - How to verify: `GettingValue`, `GettingErrors*` in CI; the 434 tests.
 
