@@ -248,13 +248,13 @@ Research used (step 5 of the skill):
 
 ### 19. Try the state byte again, now that `TryGetValue` is inlined
 - Severity: High
-- Status: Todo
+- Status: Failed
 - Variation / method / scenario: `Outcome<T>` (value result only); `SwitchingValue` success, `GettingValue`, `TryGettingValue`
 - Problem (numbers from the report): `SwitchingValue` success is 1.9x to 2.6x of Struct (0.68 to 0.92 ns against about 0.36 ns), also after item 3.
 - Cause (file:line): the JIT listing of run 50790623081 shows that `UnionCustomExtreme_Switch` loads all four fields of the struct before it tests the state (`mov rbx,[rdi+0x88]`, `movzx r15,[rdi+0x90]`, `movzx rax,[rdi+0x91]`, `mov r14,[rdi+0x98]`) and saves 5 registers (`push rbp, r15, r14, rbx, rax`). `Struct_Switch` loads two fields and pushes 3 registers, because its error read is a call and not inlined. So on a success the inlined error path makes Extreme pay for register traffic it does not need.
 - Change: plan item 1 again (one state byte, 3 fields) on top of item 3. Item 1 was tested before item 3, when the dominant cost was the call; with the call gone the number of fields may matter.
 - Expected gain: one load and one callee-saved register less on the success path; maybe 0.1 to 0.3 ns.
-- Actual gain (after implementing, from a new benchmark run):
+- Actual gain (after implementing, from a new benchmark run): none. Runs 50817605779 (full) and 50817647061 (5 classes, with `jit_disasm`), commit 17decf4. `SwitchingValue` success: Extreme/Struct 2.15x before, 1.92x after; same CPU (EPYC 7763) 1.13 ns before, 1.21 ns after. `SwitchingValue` error: 0.43x before, 0.42x and 0.30x after. `TryGettingValue`: 0.44 and 0.50 ns before, 0.45 ns after on the same CPU (one early partial pair showed -37 % and did not repeat). Creation rows unchanged. The listing after the change: three fields are loaded, but the JIT still saves five registers (`push rbp, r15, r14, r13, rbx`) and compares the state byte three times (`cmp 1`, `cmp 2`, `test`), so the success path is not shorter. Reverted in commit 2ab42c5.
 - Risk / trade-off: as item 1. Struct layout change: measure alone, not in a batch.
 - How to verify: `SwitchingValue`, `GettingValue`, `TryGettingValue`, `CheckingHasValueValue`, `CheckingIsSuccessValue`, and the creation classes (to catch a regression); read the new `jit-disasm.txt` (`jit_disasm` input).
 

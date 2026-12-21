@@ -708,3 +708,18 @@ Pinned settings. Baseline = the five pinned runs after item 3 (50687840172, 5068
 - Item 2 (`TryGetValue` returns empty errors): all values are inside the spread of the baseline. No speed gain; kept for the simpler code and the same behavior as the classic variations.
 - `SwitchingValue` success stays at about 2.2x (target of plan item 19).
 - Run 50793955247 (`SwitchingVoid`, `TryGettingErrorsVoid`, with `jit_disasm`): see `analysis.md` and plan item 20.
+
+## 2026-12-21: plan item 19 (state byte on top of inlined `TryGetValue`), runs 50817605779 and 50817647061
+
+Commit 17decf4 on top of 8098263. Baseline = the runs with the old layout (b1, b2, pin, c1, c2, d1). Extreme/Struct inside one class, and Extreme ns on the same CPU where a pair exists.
+
+| Scenario | Before | After |
+|---|---|---|
+| SwitchingValue success, ratio to Struct | 1.92, 2.59, 2.24, 2.15 | 1.92 |
+| SwitchingValue success, same CPU (EPYC 7763), ns | 1.13 | 1.21 |
+| SwitchingValue error, ratio to Struct | 0.17, 0.40, 0.26, 0.32, 0.56, 0.43 | 0.42, 0.30 |
+| TryGettingValue, same CPU (EPYC 9V45), ns | 0.44, 0.50 | 0.45 |
+| GettingValue, ratio to Struct | 0.78 to 1.93 | 1.13, 1.07, 1.04 |
+| Creation rows (error, list, single error) | about 0.95 to 1.0 | unchanged |
+
+No gain. The generated code loads three fields instead of four but still saves five registers and compares the byte three times. The change was reverted (commit 2ab42c5).
