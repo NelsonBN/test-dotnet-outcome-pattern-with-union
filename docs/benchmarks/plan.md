@@ -134,13 +134,13 @@ Research used (step 5 of the skill):
 
 ### 10. Add a mixed success/error scenario
 - Severity: Low
-- Status: Todo
+- Status: Done
 - Variation / method / scenario: new `Switching` scenario
 - Problem (numbers from the report): every row uses one state; the branch predictor always wins. Real code mixes both.
 - Cause (file:line): `tests/Outcome.Benchmarks/Switching/*` use one `Success` value per run.
 - Change: a scenario that reads an array of mixed results.
 - Expected gain: shows the cost of a wrong branch on each design.
-- Actual gain (after implementing, from a new benchmark run):
+- Actual gain (after implementing, from a new benchmark run): the user approved it. Classes `SwitchingMixedValueOutcomeBenchmarks` and `SwitchingMixedVoidOutcomeBenchmarks` (commit 0ec8e2b), runs 50831747047 and 50831761245. Extreme / Struct, value result: 0.47x (50 % successes), 0.70x (90 %), 0.97x to 0.98x (99 %); void result 0.31x to 0.54x. Two samples agree to about 1 %. See `report.md` and `analysis.md`.
 - Risk / trade-off: a new scenario on every variant.
 - How to verify: runs in CI like the others.
 
@@ -270,3 +270,15 @@ Research used (step 5 of the skill):
 - Actual gain (after implementing, from a new benchmark run): not a code change. Run 50793955247: `Struct_Switch` (void) calls `OutcomeStruct.Outcome:TryGetValue(byref)` (not inlined). `UnionCustomExtreme_Switch` (void) has `TryGetValue` inlined, loads two fields (`movzx rbx,[rdi+0x68]`, `mov r15,[rdi+0x70]`) and saves three registers. There is no extra register traffic like in the value result, so the void result needs no layout change. Extreme is 0.1x to 0.4x of Struct on the void `switch` and `TryGetting` rows.
 - Risk / trade-off: none.
 - How to verify: the `jit-disasm.txt` of the run.
+
+### 21. Take the empty-array fallback out of the inlined error path
+- Severity: Low
+- Status: Dropped
+- Variation / method / scenario: `Outcome<T>.TryGetValue(out ImmutableArray<Error>)`; `SwitchingValue` success
+- Problem (numbers from the report): `SwitchingValue` success (single value) is 1.9x to 2.6x of Struct (0.66 ns against about 0.3 ns).
+- Cause (file:line): the inlined error path brings the static-base check of `ImmutableArray<Error>.Empty` and one more live register into the success path (listing of run 50790623081).
+- Change: not done. The idea was a `NoInlining` helper for the empty array.
+- Expected gain: maybe 0.1 to 0.3 ns on the success path, with the risk of slowing the error path that was the main gain of item 3.
+- Actual gain (after implementing, from a new benchmark run): not measured. Dropped after plan item 10: with mixed data (two samples) Extreme is 0.97x to 0.98x of Struct even at 99 % successes, so the cost seen in the single-value benchmark is a micro-benchmark effect.
+- Risk / trade-off: would touch the error path that is 3x to 10x faster than Struct today.
+- How to verify: not needed.

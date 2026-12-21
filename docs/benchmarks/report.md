@@ -723,3 +723,19 @@ Commit 17decf4 on top of 8098263. Baseline = the runs with the old layout (b1, b
 | Creation rows (error, list, single error) | about 0.95 to 1.0 | unchanged |
 
 No gain. The generated code loads three fields instead of four but still saves five registers and compares the byte three times. The change was reverted (commit 2ab42c5).
+
+## 2026-12-21: plan item 10, switching over mixed successes and errors (runs 50831747047 and 50831761245, commit 0ec8e2b)
+
+New classes `SwitchingMixedValueOutcomeBenchmarks` and `SwitchingMixedVoidOutcomeBenchmarks`: 1024 results per call, the share of successes is 50, 90 or 99 percent, a fixed seed gives every variation the same sequence. Time is per item. Two independent samples (a manual run of the two classes and the full PR run), same CPU model in both (EPYC 7763 for the value result, EPYC 9V74 for the void result).
+
+Value result, Extreme in ns and as a ratio to Struct:
+
+| Successes | Struct | Extreme, sample 1 | Extreme, sample 2 | Extreme / Struct | UnionCustom / Struct | Union (declared) / Struct |
+|---|---:|---:|---:|---:|---:|---:|
+| 50 % | 2.92 | 1.37 | 1.37 | 0.47x | 1.08x to 1.17x | 1.05x to 1.11x |
+| 90 % | 1.14 | 0.80 | 0.81 | 0.70x | 1.28x to 1.32x | 2.15x to 2.16x |
+| 99 % | 0.69 | 0.67 | 0.68 | 0.97x to 0.98x | 1.82x to 1.83x | 3.22x |
+
+Void result (Extreme / Struct): 0.31x, 0.36x, 0.35x in sample 1 and 0.42x, 0.51x, 0.54x in sample 2 (Struct 3.0 to 3.8 ns, Extreme 1.2 to 1.6 ns). The declared union is 0.15x to 0.27x of Struct here (its success is a plain `default`).
+
+Class and record variations are 0.9x to 1.5x of Struct. Allocations are 0 B in every row.

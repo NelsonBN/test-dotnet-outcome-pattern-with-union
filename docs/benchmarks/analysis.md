@@ -29,6 +29,10 @@ The runtime printed the code it generated for `SwitchingValue` and `GettingValue
 - **R1 (the extra `_isError &&` test), after the contract change:** removing it (item 2) gave no gain beyond the spread. The test was not the cost; the cost of the error paths was the call (item 3). R1 is rejected as a speed cause.
 - **Void result:** the JIT listing (run 50793955247) shows `TryGetValue` inlined with two fields loaded and three registers saved, so the void result does not have the extra register traffic of the value result (item 20: no change needed).
 
+## Update after plan item 10 (mixed successes and errors, runs 50831747047 and 50831761245)
+
+The pure-success `SwitchingValue` benchmark showed Extreme at 1.9x to 2.6x of Struct (about 0.66 ns against 0.3 ns). That benchmark reads the same value on every call, so the JIT can hoist work and the Struct row is often folded under 0.3 ns. With a realistic mix (1024 results, fixed seed, two independent samples that agree to about 1 %), Extreme is **0.47x of Struct at 50 % successes, 0.70x at 90 % and 0.97x to 0.98x at 99 %**. In the void result it is 0.31x to 0.54x. So the cost of the success path seen in the single-value benchmark does not show up in a loop over mixed data, and even at 99 % successes Extreme is level with Struct. Decision: the `switch` success path of the value result is not worth more optimization (plan item 21, Dropped).
+
 ## Classification rules
 
 - IRRELEVANT: the difference is under the noise (Error or StdDev) or under 3 % of Mean, and allocations are equal.
