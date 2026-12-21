@@ -26,6 +26,7 @@ Analyze the BenchmarkDotNet results from a GitHub Actions run, explain why `Unio
 - The implementation uses the union feature of .NET 11 (C# 15). It is new and may be in preview. Check the current docs and the compiler output before you assume how it behaves or how it is lowered.
 - The benchmarks compare implementations of this pattern. Extreme is the most optimized custom variation. It should be the fastest, but it loses.
 - Results come from one run on a shared runner. A loss may be noise. The run to analyze is always the current benchmark result of the GitHub Actions workflow `Benchmarks Tests`, given by the user as a run ID or URL (the argument). Never reuse a run from an earlier conversation or from the docs: results go stale after every push.
+- All measurements come from GitHub Actions runs on GitHub-hosted runners. Benchmarks are never run locally (see Constraints).
 - Read `AGENTS.md` first: it fixes the variants, the API and the benchmark rules, and it wins over this skill when they disagree.
 
 ## Steps
@@ -128,6 +129,7 @@ Analyze the BenchmarkDotNet results from a GitHub Actions run, explain why `Unio
 ## Constraints
 
 - If artifacts are missing or incomplete, say what is missing. Do not guess.
+- Never run the benchmarks locally, and never on a self-hosted runner on the user's machine. This is final and has no exception: a local machine has other hardware, other load and another OS, so its numbers cannot be compared with the CI results and must not be used for any analysis or decision. Every number comes from a GitHub Actions run. Check correctness locally with `dotnet build` and `dotnet test` only. If a result is missing, run the workflow again (`gh workflow run`), do not run it on this machine.
 - Never present a noisy single-run difference as a confirmed regression.
 - Prefer the simpler code when the gain is not significant. Complexity that does not pay for itself is reverted, not kept "just in case".
 - Never mark LIMIT or "no further improvement" without the step 7 evidence.

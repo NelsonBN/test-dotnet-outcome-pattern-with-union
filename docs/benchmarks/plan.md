@@ -7,7 +7,7 @@ How to measure every item (project rule): push the branch, let the `Benchmarks T
 
 ## Measurement strategy (decided with the user, 2026-12-21)
 
-- The maintainer machine is not used for now (`docs/benchmarks/self-hosted-runner.md` stays as an option). All numbers come from GitHub-hosted runs.
+- Benchmarks are never run on the maintainer machine (decision of the user: never, also not on a self-hosted runner). All numbers come from GitHub-hosted runs.
 - GitHub gives each job a CPU from a mixed pool, so a class is compared between two runs only when both ran on the same CPU model (`ci_report.py <before> compare <after>`), or through the Extreme/Struct ratio inside one class of one run.
 - When a class has no same-CPU pair, run it again, only that class: `gh workflow run "Benchmarks Tests" --ref <branch> -f classes=<ClassA>,<ClassB>`. Targeted runs take 10 to 25 minutes instead of 1.5 hours. Repeat up to 3 times, then report the row as "no pair" and not as a result.
 - Independent changes may be measured in the same run, only when (1) they touch different code paths and (2) the benchmark classes that read them are different. Value and void results are different types with different classes, so a value change and a void change can always share a run. A struct layout change touches creation and reads, so it is measured alone. Each change stays in its own commit so it can be reverted alone.
@@ -211,11 +211,11 @@ Research used (step 5 of the skill):
 
 ### 16. Runs land on different CPUs
 - Severity: High
-- Status: Todo
+- Status: Done
 - Variation / method / scenario: the workflow `Benchmarks Tests`, all classes
 - Problem (numbers from the report): each run used 4 to 5 different CPU models for its 33 jobs (6 models across the three runs); the same class often got another CPU in the next run. Only 15 of 44 Extreme rows could be compared between the reference run and run 2.
 - Cause (file:line): GitHub-hosted runners come from a pool with mixed hardware. `runs-on: ubuntu-22.04` in `.github/workflows/benchmarks-tests.yml` cannot choose the CPU.
-- Change: (a) compare only same-CPU pairs and within-class ratios (done in `ci_report.py compare`); (b) record the CPU in the artifact name or summary; (c) decide with the user between a retry-until-same-CPU step, a larger or self-hosted runner with fixed hardware, or running each change twice and keeping only same-CPU rows. Not applied yet.
+- Change: decided with the user: stay on GitHub-hosted runners; compare only same-CPU pairs and in-class ratios (`ci_report.py compare`); run a missing class again with `-f classes=` up to 3 times; no self-hosted or fixed-hardware runner. The `runner` input and its document were added and then removed again after the decision.
 - Expected gain: runs that compare without lottery.
 - Actual gain (after implementing, from a new benchmark run):
 - Risk / trade-off: a fixed-hardware runner costs money; retrying wastes CI minutes.

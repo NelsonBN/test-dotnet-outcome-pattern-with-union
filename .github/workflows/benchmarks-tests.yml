@@ -8,13 +8,6 @@ on:
         description: 'Run with the default .NET runtime settings (tiered compilation, PGO, ReadyToRun and concurrent GC on) instead of the pinned ones'
         type: boolean
         default: false
-      runner:
-        description: 'Where to run: github-hosted (default) or self-hosted (the maintainer machine; only when the runner was started on purpose, see docs/benchmarks/self-hosted-runner.md)'
-        type: choice
-        options:
-          - github-hosted
-          - self-hosted
-        default: github-hosted
       classes:
         description: 'Only these benchmark classes, comma separated (empty = all)'
         type: string
@@ -130,9 +123,7 @@ jobs:
   run-benchmarks:
     name: "Benchmarks (${{ matrix.name }})"
     needs: discover
-    # The input `runner` = self-hosted sends the jobs to the maintainer machine (label `benchmarks`). Pull requests always use GitHub-hosted
-    # runners: a self-hosted runner on a public repository must never run code from a pull request.
-    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","benchmarks"]') || 'ubuntu-22.04' }}
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -198,10 +189,8 @@ jobs:
         BENCHMARK_CLASS: ${{ matrix.name }}
         DEFAULT_RUNTIME: ${{ inputs.default_runtime }}
       run: |
-        # lscpu and uname exist on Linux only; a Windows self-hosted runner reports the same facts from its environment variables
-        cpu="$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -1)"
-        cpu="${cpu:-${PROCESSOR_IDENTIFIER:-unknown}}"
-        cores="$(nproc 2>/dev/null || echo "${NUMBER_OF_PROCESSORS:-unknown}")"
+        cpu="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -1)"
+        cores="$(nproc)"
         {
           echo "## Benchmark results: ${BENCHMARK_CLASS}"
           echo
