@@ -8,6 +8,21 @@ on:
         description: 'Run with the default .NET runtime settings (tiered compilation, PGO, ReadyToRun and concurrent GC on) instead of the pinned ones'
         type: boolean
         default: false
+      runner:
+        description: 'Where to run: github-hosted (default) or self-hosted (the maintainer machine; only when the runner was started on purpose, see docs/benchmarks/self-hosted-runner.md)'
+        type: choice
+        options:
+          - github-hosted
+          - self-hosted
+        default: github-hosted
+      classes:
+        description: 'Only these benchmark classes, comma separated (empty = all)'
+        type: string
+        default: ''
+      jit_disasm:
+        description: 'Pattern for DOTNET_JitDisasm, for example "*TryGetValue* *_Switch" (empty = off). The generated code is saved as jit-disasm.txt in the artifact'
+        type: string
+        default: ''
 
   pull_request:
     types: [opened, reopened, edited, synchronize]
@@ -56,6 +71,8 @@ jobs:
     - name: "Discover benchmark classes"
       id: discover
       shell: bash
+      env:
+        CLASSES_FILTER: ${{ inputs.classes }}
       run: |
         set -euo pipefail
 
@@ -63,6 +80,25 @@ jobs:
         while IFS= read -r file; do
           classes+=("$(grep -m1 -oP '\bclass\s+\K\w+' "${file}")")
         done < <(grep -rlE '^\s*\[Benchmark(\(|\])' "${BENCHMARKS_PROJECT}" --include='*.cs' | sort)
+
+        # The manual input `classes` keeps only the named classes (a typo fails the run instead of silently running nothing)
+        if [ -n "${CLASSES_FILTER}" ]; then
+          selected=()
+          for wanted in ${CLASSES_FILTER//,/ }; do
+            found=no
+            for candidate in "${classes[@]}"; do
+              if [ "${candidate}" = "${wanted}" ]; then
+                selected+=("${candidate}")
+                found=yes
+              fi
+            done
+            if [ "${found}" = no ]; then
+              echo "::error::Unknown benchmark class: ${wanted}"
+              exit 1
+            fi
+          done
+          classes=("${selected[@]}")
+        fi
 
         if [ "${#classes[@]}" -eq 0 ]; then
           echo "::error::No benchmark classes found in ${BENCHMARKS_PROJECT}"
@@ -94,7 +130,9 @@ jobs:
   run-benchmarks:
     name: "Benchmarks (${{ matrix.name }})"
     needs: discover
-    runs-on: ubuntu-22.04
+    # The input `runner` = self-hosted sends the jobs to the maintainer machine (label `benchmarks`). Pull requests always use GitHub-hosted
+    # runners: a self-hosted runner on a public repository must never run code from a pull request.
+    runs-on: ${{ inputs.runner == 'self-hosted' && fromJSON('["self-hosted","benchmarks"]') || 'ubuntu-22.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -141,9 +179,15 @@ jobs:
       shell: bash
       env:
         DEFAULT_RUNTIME: ${{ inputs.default_runtime }}
+        JIT_DISASM: ${{ inputs.jit_disasm }}
       run: |
         if [ "${DEFAULT_RUNTIME}" != "true" ]; then
           export DOTNET_TieredCompilation=0 DOTNET_TieredPGO=0 DOTNET_ReadyToRun=0 DOTNET_gcServer=0 DOTNET_gcConcurrent=0
+        fi
+        # The runtime itself writes the machine code of the matching methods; with tiering off each method is compiled once, optimized.
+        if [ -n "${JIT_DISASM}" ]; then
+          mkdir -p "${GITHUB_WORKSPACE}/${BENCHMARKS_ARTIFACTS}"
+          export DOTNET_JitDisasm="${JIT_DISASM}" DOTNET_JitStdOutFile="${GITHUB_WORKSPACE}/${BENCHMARKS_ARTIFACTS}/jit-disasm.txt"
         fi
         dotnet run --project "${BENCHMARKS_PROJECT}" --configuration Release --no-build --           --filter '*.${{ matrix.name }}.*' --exporters github json --inProcess           --warmupCount 10 --iterationCount 25 --launchCount 1 --affinity 2
 
@@ -154,13 +198,17 @@ jobs:
         BENCHMARK_CLASS: ${{ matrix.name }}
         DEFAULT_RUNTIME: ${{ inputs.default_runtime }}
       run: |
+        # lscpu and uname exist on Linux only; a Windows self-hosted runner reports the same facts from its environment variables
+        cpu="$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -1)"
+        cpu="${cpu:-${PROCESSOR_IDENTIFIER:-unknown}}"
+        cores="$(nproc 2>/dev/null || echo "${NUMBER_OF_PROCESSORS:-unknown}")"
         {
           echo "## Benchmark results: ${BENCHMARK_CLASS}"
           echo
           echo "- **Commit:** \`${GITHUB_SHA}\`"
-          echo "- **Runner:** \`${RUNNER_OS}/${RUNNER_ARCH}\` (shared GitHub-hosted runner, results are indicative only)"
-          echo "- **Runner image:** \`${ImageOS:-unknown} ${ImageVersion:-unknown}\`, kernel \`$(uname -r)\`"
-          echo "- **CPU:** \`$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -1)\`, $(nproc) logical cores (compare runs only when the CPU is the same)"
+          echo "- **Runner:** \`${RUNNER_OS}/${RUNNER_ARCH}\`, \`${RUNNER_ENVIRONMENT:-unknown}\` runner (GitHub-hosted runners are shared, results are indicative only)"
+          echo "- **Runner image:** \`${ImageOS:-unknown} ${ImageVersion:-unknown}\`, kernel \`$(uname -sr 2>/dev/null || echo unknown)\`"
+          echo "- **CPU:** \`${cpu}\`, ${cores} logical cores (compare runs only when the CPU is the same)"
           if [ "${DEFAULT_RUNTIME}" = "true" ]; then
             echo "- **Job settings:** warmup 10, iterations 25, launch 1, core 1 only; **default runtime settings** (tiered compilation, PGO, ReadyToRun and concurrent GC on)"
           else
