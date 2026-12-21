@@ -14,6 +14,14 @@ One run per class on a shared AMD EPYC 7763 runner, default job. Every statement
 
 Marking the three `TryGetValue` methods with `AggressiveInlining` removed most of the read-path losses: `SwitchingVoid` 4.07 -> 0.95 ns (error) and 4.06 -> 0.62 ns (success) on the same EPYC 7763, and Extreme is now 0.1x to 0.4x of Struct on `Switching*` (error) and `TryGetting*`. So R3 (no inlining hint) was the real cause for these rows, and R1 and R2 were not. What is still open: `SwitchingValue` success (1.9x Struct), `GettingValue` and `GettingErrors*` (about 1.0x), and the sub-nanosecond `Checking*` rows. The check under the default runtime settings (tiering and PGO on, plan item 17, runs 50700835727 and 50700839441) shows the gain holds: Extreme stays 0.0x to 0.6x of Struct on the error and `switch` paths, only a bit less on `SwitchingValue` error (0.6x against 0.3x).
 
+## Disassembly (run 50790623081, input `jit_disasm`)
+
+The runtime printed the code it generated for `SwitchingValue` and `GettingValue` (pinned settings, so each method is compiled once, fully optimized). Findings:
+
+- `Struct_Switch` calls `OutcomeStruct.Outcome<__Canon>.TryGetValue(byref)`: that method was **not inlined** (there is a `call` and a separate listing, and the store of the array into the out parameter uses a GC write barrier, `CORINFO_HELP_CHECKED_ASSIGN_REF`). The same is true for RecordStruct, ReadonlyStruct, Class, RecordClass and UnionCustom. Extreme has no separate `TryGetValue` listing at all: item 3 inlined it everywhere. That is why Extreme is 0.1x to 0.4x of Struct on the error paths.
+- On a success, `UnionCustomExtreme_Switch` is slower than `Struct_Switch` for a different reason: the inlined error path makes the JIT load all four fields at the start and save 5 registers (`push rbp, r15, r14, rbx, rax`), while Struct loads two fields and saves 3. Plan item 19 tries to reduce the fields again now that the call is gone.
+- `GettingValue`: the instruction sequence of Extreme and Struct is identical (`push rbx; add rdi; cmp byte; je; mov rax; pop rbx; ret`). The remaining differences in the CI numbers are not code. This case is in `limits.md` (item 1).
+
 ## Classification rules
 
 - IRRELEVANT: the difference is under the noise (Error or StdDev) or under 3 % of Mean, and allocations are equal.

@@ -34,7 +34,7 @@ Checked under the default runtime settings too (tiering and PGO on, plan item 17
 | GettingErrorsValueOutcome (ErrorsCount=5) | 0.9378 / 0 | CONTINUE NEEDS RERUN (+32%, +0 B) | WINS (+0%, +0 B) | WINS (-12%, +0 B) | WINS (-4%, +0 B) | WINS (-1%, +0 B) | CONTINUE NEEDS RERUN (+9%, +0 B) | WINS (-1%, +0 B) | RecordStruct +32%, Union +9% |
 | GettingErrorsVoidOutcome (ErrorsCount=1) | 0.9076 / 0 | WINS (-1%, +0 B) | WINS (-28%, +0 B) | WINS (-3%, +0 B) | WINS (-9%, +0 B) | WINS (-1%, +0 B) | WINS (-29%, +0 B) | WINS (+1%, +0 B) | none |
 | GettingErrorsVoidOutcome (ErrorsCount=5) | 0.9465 / 0 | WINS (+8%, +0 B) | WINS (-20%, +0 B) | WINS (+9%, +0 B) | WINS (+4%, +0 B) | WINS (+7%, +0 B) | WINS (-20%, +0 B) | WINS (+4%, +0 B) | none |
-| GettingValueOutcome | 0.5609 / 0 | WINS (-0%, +0 B) | WINS (-22%, +0 B) | WINS (-19%, +0 B) | WINS (-38%, +0 B) | WINS (-26%, +0 B) | WINS (-80%, +0 B) | CONTINUE NEEDS RERUN (+93%, +0 B) | UnionCustom +93% |
+| GettingValueOutcome | 0.5609 / 0 | WINS (-0%, +0 B) | WINS (-22%, +0 B) | WINS (-19%, +0 B) | WINS (-38%, +0 B) | WINS (-26%, +0 B) | WINS (-80%, +0 B) | LIMIT (+93%, +0 B) | UnionCustom +93% |
 | ImplicitFromArrayValueOutcome | 23.28 / 64 | CONTINUE CONFIRMED (+83%, +0 B) | CONTINUE CONFIRMED (+81%, +0 B) | CONTINUE CONFIRMED (+72%, +0 B) | CONTINUE CONFIRMED (+18%, -40 B) | CONTINUE CONFIRMED (+19%, -40 B) | CONTINUE CONFIRMED (+29%, -24 B) | CONTINUE CONFIRMED (+75%, +0 B) | RecordStruct +83%, Struct +81%, UnionCustom +75%, ReadonlyStruct +72%, Union +29%, RecordClass +19%, Class +18% |
 | ImplicitFromArrayVoidOutcome | 16.04 / 64 | CONTINUE CONFIRMED (+94%, +0 B) | CONTINUE CONFIRMED (+105%, +0 B) | CONTINUE CONFIRMED (+110%, +0 B) | CONTINUE CONFIRMED (+18%, -32 B) | CONTINUE CONFIRMED (+14%, -32 B) | CONTINUE CONFIRMED (+22%, -24 B) | CONTINUE CONFIRMED (+89%, +0 B) | ReadonlyStruct +110%, Struct +105%, RecordStruct +94%, UnionCustom +89%, Union +22%, Class +18%, RecordClass +14% |
 | ImplicitFromErrorValueOutcome | 5.01 / 32 | WINS (-4%, +0 B) | WINS (-5%, +0 B) | WINS (-3%, +0 B) | WINS (-50%, -40 B) | WINS (-51%, -40 B) | WINS (-43%, -24 B) | WINS (-2%, +0 B) | none |
@@ -53,7 +53,9 @@ Checked under the default runtime settings too (tiering and PGO on, plan item 17
 | TryGettingErrorsVoidOutcome (ErrorsCount=5) | 0.0005 / 0 | WINS (-100%, +0 B) | WINS (-100%, +0 B) | WINS (-100%, +0 B) | WINS (-100%, +0 B) | WINS (-100%, +0 B) | WINS (-93%, +0 B) | WINS (-100%, +0 B) | none |
 | TryGettingValueOutcome | 1.33 / 0 | CONTINUE CONFIRMED (+41%, +0 B) | CONTINUE CONFIRMED (+42%, +0 B) | CONTINUE CONFIRMED (+42%, +0 B) | CONTINUE CONFIRMED (+6%, +0 B) | CONTINUE CONFIRMED (+42%, +0 B) | WINS (-47%, +0 B) | CONTINUE CONFIRMED (+40%, +0 B) | ReadonlyStruct +42%, RecordClass +42%, Struct +42%, RecordStruct +41%, UnionCustom +40%, Class +6% |
 
-WINS: 231, CONTINUE: 77, LIMIT: 0
+WINS: 231, CONTINUE: 76, LIMIT: 1
+
+LIMIT cells: the `GettingValue` row (same instructions as Struct, see `limits.md` item 1).
 
 Rows still CONTINUE, worst first:
 

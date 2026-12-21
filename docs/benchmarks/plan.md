@@ -5,6 +5,13 @@ Order: severity first, Extreme first. Skipped on purpose: IRRELEVANT rows.
 
 How to measure every item (project rule): push the branch, let the `Benchmarks Tests` workflow run, read the new run with `.claude/skills/benchmark-union-optimizer/scripts/ci_report.py`. No local numbers. Compare only runs made with the same workflow settings (the pinned settings came after run 50646967104, so the first run on this branch is the new reference, not a comparison with 50646967104).
 
+## Measurement strategy (decided with the user, 2026-12-21)
+
+- The maintainer machine is not used for now (`docs/benchmarks/self-hosted-runner.md` stays as an option). All numbers come from GitHub-hosted runs.
+- GitHub gives each job a CPU from a mixed pool, so a class is compared between two runs only when both ran on the same CPU model (`ci_report.py <before> compare <after>`), or through the Extreme/Struct ratio inside one class of one run.
+- When a class has no same-CPU pair, run it again, only that class: `gh workflow run "Benchmarks Tests" --ref <branch> -f classes=<ClassA>,<ClassB>`. Targeted runs take 10 to 25 minutes instead of 1.5 hours. Repeat up to 3 times, then report the row as "no pair" and not as a result.
+- Independent changes may be measured in the same run, only when (1) they touch different code paths and (2) the benchmark classes that read them are different. Value and void results are different types with different classes, so a value change and a void change can always share a run. A struct layout change touches creation and reads, so it is measured alone. Each change stays in its own commit so it can be reverted alone.
+
 Research used (step 5 of the skill):
 - A declared union lowers to a struct with one `object? Value` field and boxes value cases. Extreme avoids this with real fields and `HasValue`/`TryGetValue` ([C# 15 union types](https://devblogs.microsoft.com/dotnet/csharp-15-union-types/)). Nothing to gain there.
 - Throw inside a hot method makes it bigger and less likely to inline. Moving it to a `[DoesNotReturn]`, `NoInlining` helper is the usual fix ([ThrowHelper pattern](https://andrewlock.net/exploring-dotnet-6-part-11-callerargumentexpression-and-throw-helpers)).
@@ -225,3 +232,39 @@ Research used (step 5 of the skill):
 - Actual gain (after implementing, from a new benchmark run): the gain of item 3 holds with tiering and PGO on. Run 50700835727 (`default_runtime=true`) against 50700839441 (pinned), same commit: Extreme/Struct `SwitchingVoid` 0.2x in both modes, `TryGettingErrorsValue` 0.0x (default) against 0.1x (pinned), `SwitchingValue` error 0.6x (default) against 0.3x (pinned). Not just a pinned-setup effect. Workflow input added in commit 83a2adc.
 - Risk / trade-off: one more CI run of about 40 minutes.
 - How to verify: Extreme/Struct ratio in `SwitchingVoid` and `TryGettingErrorsValue` under default settings.
+
+### 18. `From(Error[])` is slower than the Struct variation
+- Severity: Critical
+- Status: Done (implemented in commit 0e77891; the comparison of the runs of commit 8098263 is pending)
+- Variation / method / scenario: `Outcome<T>.From(Error[])`, `Outcome.From(Error[])`, implicit conversion from `Error[]`; `CreatingErrorsFromArray*`, `ImplicitFromArray*`
+- Problem (numbers from the report): inside the same run Extreme was 1.7x to 1.9x of Struct (15.7 against 9.0 ns, 23.3 against 12.9 ns; 64 B in both).
+- Cause (file:line): `src/OutcomeUnionCustomExtreme/Outcome.cs:72,128` used the collection expression `[.. errors]`; Struct and Custom use `ImmutableArray.Create(errors.AsSpan())`.
+- Change: use `ImmutableArray.Create(errors.AsSpan())` in both `From(Error[])`. Same copy, same result.
+- Expected gain: Extreme equal to Struct on the array rows.
+- Actual gain (after implementing, from a new benchmark run): pending.
+- Risk / trade-off: none.
+- How to verify: `CreatingErrorsFromArrayValue`, `ImplicitFromArrayValue` and the void classes, Extreme/Struct inside one class.
+
+### 19. Try the state byte again, now that `TryGetValue` is inlined
+- Severity: High
+- Status: Todo
+- Variation / method / scenario: `Outcome<T>` (value result only); `SwitchingValue` success, `GettingValue`, `TryGettingValue`
+- Problem (numbers from the report): `SwitchingValue` success is 1.9x to 2.6x of Struct (0.68 to 0.92 ns against about 0.36 ns), also after item 3.
+- Cause (file:line): the JIT listing of run 50790623081 shows that `UnionCustomExtreme_Switch` loads all four fields of the struct before it tests the state (`mov rbx,[rdi+0x88]`, `movzx r15,[rdi+0x90]`, `movzx rax,[rdi+0x91]`, `mov r14,[rdi+0x98]`) and saves 5 registers (`push rbp, r15, r14, rbx, rax`). `Struct_Switch` loads two fields and pushes 3 registers, because its error read is a call and not inlined. So on a success the inlined error path makes Extreme pay for register traffic it does not need.
+- Change: plan item 1 again (one state byte, 3 fields) on top of item 3. Item 1 was tested before item 3, when the dominant cost was the call; with the call gone the number of fields may matter.
+- Expected gain: one load and one callee-saved register less on the success path; maybe 0.1 to 0.3 ns.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: as item 1. Struct layout change: measure alone, not in a batch.
+- How to verify: `SwitchingValue`, `GettingValue`, `TryGettingValue`, `CheckingHasValueValue`, `CheckingIsSuccessValue`, and the creation classes (to catch a regression); read the new `jit-disasm.txt` (`jit_disasm` input).
+
+### 20. Void result: same disassembly check
+- Severity: Medium
+- Status: Todo
+- Variation / method / scenario: void `Outcome`; `SwitchingVoid`, `TryGettingErrorsVoid`
+- Problem (numbers from the report): after item 3 Extreme is already 0.1x to 0.4x of Struct, but the listing of the void methods was not read yet.
+- Cause (file:line): not known.
+- Change: none yet. Run `-f classes=SwitchingVoidOutcomeBenchmarks -f jit_disasm='*_Switch *TryGetValue*'` and compare with the value result. A void change can share a run with item 19 (different type, different classes).
+- Expected gain: finds out if the void result has the same extra register traffic.
+- Actual gain (after implementing, from a new benchmark run):
+- Risk / trade-off: none.
+- How to verify: the `jit-disasm.txt` of the run.
