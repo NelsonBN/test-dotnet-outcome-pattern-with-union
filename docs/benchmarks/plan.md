@@ -33,7 +33,7 @@ Research used (step 5 of the skill):
 
 ### 2. Drop the `_isError &&` test in `TryGetValue(out ImmutableArray<Error>)`
 - Severity: High
-- Status: Dropped
+- Status: Done (approved contract change, no speed gain)
 - Variation / method / scenario: `Outcome<T>` and void `Outcome`; `TryGettingErrorsValue`/`Void` (1 and 5 errors), `SwitchingValue`/`Void` error branch
 - Problem (numbers from the report): 3.44 ns against 2.78 ns for RecordStruct (+24 %), 2.86 ns for Class (+20 %); against Custom 3.43 ns against 3.13 ns for the value result (+10 %).
 - Cause (file:line): `Outcome.cs:54` and `Outcome.cs:111` test `_isError` and then `_errors.IsDefault`. `src/OutcomeStruct/Outcome.cs:41` tests only `IsDefault`. A success always has a default `_errors`, and a default array already becomes the empty one.
@@ -42,6 +42,7 @@ Research used (step 5 of the skill):
 - Actual gain (after implementing, from a new benchmark run): not measured. The change was tried locally and 3 tests failed (`Given_SuccessfulOutcome_When_TryGetValueErrors_*`, `Given_SuccessfulVoidOutcome_When_TryGetValueErrors_*`, `Given_DefaultOutcome_When_Read_*`): for a success or a default outcome, `TryGetValue(out errors)` must return `default` (`IsDefault` true), not an empty array. Without the `_isError &&` test the result becomes the empty array, which is what `OutcomeStruct` does. Reverted at once.
 - Risk / trade-off: none. Same results for success (empty, false), error (array, true) and default array (empty, true); the tests `Given_DefaultErrorsArray_*` and `Given_SuccessfulOutcome_When_TryGetValueErrors_*` cover it.
 - How to verify: `TryGettingErrorsValue`, `TryGettingErrorsVoid`, `SwitchingValue` (`Success=False`) in CI.
+- Update 2026-12-21: the user approved the contract change. Done in commit ec172be for `OutcomeUnionCustom` and `OutcomeUnionCustomExtreme`, tests first (6 red, then green). Where it differs from the other variations: `docs/union-tryget-errors-contract.md`. Measured in run 50790630927 (commit 8098263): no gain beyond the run-to-run spread. Extreme/Struct inside one class: `TryGettingErrorsValue` 0.08x to 0.09x (baseline 0.03x to 0.26x), `SwitchingValue` error 0.43x (0.17x to 0.56x), `SwitchingVoid` error 0.23x (0.11x to 0.40x). Kept anyway: the new code is simpler (one test less), and it gives the same result as the five classic variations. The rule "revert when there is no gain" applies when the old code is simpler; here it is not.
 
 ### 3. `AggressiveInlining` on the read members
 - Severity: Medium
@@ -235,13 +236,13 @@ Research used (step 5 of the skill):
 
 ### 18. `From(Error[])` is slower than the Struct variation
 - Severity: Critical
-- Status: Done (implemented in commit 0e77891; the comparison of the runs of commit 8098263 is pending)
+- Status: Done
 - Variation / method / scenario: `Outcome<T>.From(Error[])`, `Outcome.From(Error[])`, implicit conversion from `Error[]`; `CreatingErrorsFromArray*`, `ImplicitFromArray*`
 - Problem (numbers from the report): inside the same run Extreme was 1.7x to 1.9x of Struct (15.7 against 9.0 ns, 23.3 against 12.9 ns; 64 B in both).
 - Cause (file:line): `src/OutcomeUnionCustomExtreme/Outcome.cs:72,128` used the collection expression `[.. errors]`; Struct and Custom use `ImmutableArray.Create(errors.AsSpan())`.
 - Change: use `ImmutableArray.Create(errors.AsSpan())` in both `From(Error[])`. Same copy, same result.
 - Expected gain: Extreme equal to Struct on the array rows.
-- Actual gain (after implementing, from a new benchmark run): pending.
+- Actual gain (after implementing, from a new benchmark run): Extreme/Struct inside one class went from 1.7x to 2.15x (five runs, always the same) to 0.98x to 1.06x in run 50790630927 (commit 8098263): `CreatingErrorsFromArrayValue` 0.99x (12.7 ns), `CreatingErrorsFromArrayVoid` 1.06x, `ImplicitFromArrayValue` 1.01x, `ImplicitFromArrayVoid` 0.98x. The control classes (list, span, hash set, lazy, single error) did not move. Commit 0e77891.
 - Risk / trade-off: none.
 - How to verify: `CreatingErrorsFromArrayValue`, `ImplicitFromArrayValue` and the void classes, Extreme/Struct inside one class.
 
@@ -259,12 +260,12 @@ Research used (step 5 of the skill):
 
 ### 20. Void result: same disassembly check
 - Severity: Medium
-- Status: Todo
+- Status: Done (no change needed)
 - Variation / method / scenario: void `Outcome`; `SwitchingVoid`, `TryGettingErrorsVoid`
 - Problem (numbers from the report): after item 3 Extreme is already 0.1x to 0.4x of Struct, but the listing of the void methods was not read yet.
 - Cause (file:line): not known.
-- Change: none yet. Run `-f classes=SwitchingVoidOutcomeBenchmarks -f jit_disasm='*_Switch *TryGetValue*'` and compare with the value result. A void change can share a run with item 19 (different type, different classes).
+- Change: none. Run `-f classes=SwitchingVoidOutcomeBenchmarks -f jit_disasm='*_Switch *TryGetValue*'` and compare with the value result. A void change can share a run with item 19 (different type, different classes).
 - Expected gain: finds out if the void result has the same extra register traffic.
-- Actual gain (after implementing, from a new benchmark run):
+- Actual gain (after implementing, from a new benchmark run): not a code change. Run 50793955247: `Struct_Switch` (void) calls `OutcomeStruct.Outcome:TryGetValue(byref)` (not inlined). `UnionCustomExtreme_Switch` (void) has `TryGetValue` inlined, loads two fields (`movzx rbx,[rdi+0x68]`, `mov r15,[rdi+0x70]`) and saves three registers. There is no extra register traffic like in the value result, so the void result needs no layout change. Extreme is 0.1x to 0.4x of Struct on the void `switch` and `TryGetting` rows.
 - Risk / trade-off: none.
 - How to verify: the `jit-disasm.txt` of the run.

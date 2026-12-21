@@ -686,3 +686,25 @@ Runs on commit 2906aae: 50710038942 (PR) and 50710036252 (manual), pinned settin
 | SwitchingVoid, TryGetting*, ratio to Struct | 0.0x to 0.4x | 0.0x to 0.3x |
 
 The spread between the three item 3 runs is as large as the difference to the item 4 runs, so there is no gain. The change was reverted (see `plan.md` item 4).
+
+## 2026-12-21: plan items 2, 18 and 20 (run 50790630927, commit 8098263; run 50793955247)
+
+Pinned settings. Baseline = the five pinned runs after item 3 (50687840172, 50687834782, 50700839441, 50710038942, 50710036252). The runs landed on different CPUs, so the Extreme/Struct ratio inside one class is used (lower is better; the baseline column shows the five values).
+
+| Scenario | Baseline ratios | Run 50790630927 |
+|---|---|---:|
+| CreatingErrorsFromArrayValue | 1.85, 1.74, 1.92, 1.78, 2.00 | 0.99x (12.7 ns) |
+| CreatingErrorsFromArrayVoid | 1.97, 1.91, 1.85, 2.15, 1.96 | 1.06x (15.0 ns) |
+| ImplicitFromArrayValue | 1.81, 1.79, 1.71, 1.85, 1.84 | 1.01x (19.8 ns) |
+| ImplicitFromArrayVoid | 2.05, 2.00, 1.80, 2.02, 1.97 | 0.98x (8.2 ns) |
+| SwitchingValue, error | 0.17, 0.40, 0.26, 0.32, 0.56 | 0.43x (1.62 ns) |
+| SwitchingValue, success | 1.92, 2.59, 2.24 | 2.15x (0.66 ns) |
+| SwitchingVoid, error / success | 0.12 to 0.40 / 0.00 to 0.18 | 0.23x / 0.24x |
+| TryGettingErrorsValue | 0.03 to 0.26 | 0.08x to 0.09x |
+| TryGettingErrorsVoid | 0.00 to 0.17 | 0.09x to 0.11x |
+| Controls: list, span, hash set, lazy, single error | about 0.8x to 1.05x | unchanged (0.81x to 1.06x) |
+
+- Item 18 (`From(Error[])` with `ImmutableArray.Create`): the four array rows went from about 1.9x to 1.0x of Struct. The controls did not move, so this is the effect of the change.
+- Item 2 (`TryGetValue` returns empty errors): all values are inside the spread of the baseline. No speed gain; kept for the simpler code and the same behavior as the classic variations.
+- `SwitchingValue` success stays at about 2.2x (target of plan item 19).
+- Run 50793955247 (`SwitchingVoid`, `TryGettingErrorsVoid`, with `jit_disasm`): see `analysis.md` and plan item 20.

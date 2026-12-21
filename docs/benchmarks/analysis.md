@@ -22,6 +22,12 @@ The runtime printed the code it generated for `SwitchingValue` and `GettingValue
 - On a success, `UnionCustomExtreme_Switch` is slower than `Struct_Switch` for a different reason: the inlined error path makes the JIT load all four fields at the start and save 5 registers (`push rbp, r15, r14, rbx, rax`), while Struct loads two fields and saves 3. Plan item 19 tries to reduce the fields again now that the call is gone.
 - `GettingValue`: the instruction sequence of Extreme and Struct is identical (`push rbx; add rdi; cmp byte; je; mov rax; pop rbx; ret`). The remaining differences in the CI numbers are not code. This case is in `limits.md` (item 1).
 
+## Update after plan items 2, 18 and 20 (runs 50790630927 and 50793955247)
+
+- **R5 (new): `From(Error[])` used a collection expression.** In five runs the array rows were 1.7x to 2.15x of Struct. Changing `[.. errors]` to `ImmutableArray.Create(errors.AsSpan())` brought them to 0.98x to 1.06x (item 18). The controls did not move.
+- **R1 (the extra `_isError &&` test), after the contract change:** removing it (item 2) gave no gain beyond the spread. The test was not the cost; the cost of the error paths was the call (item 3). R1 is rejected as a speed cause.
+- **Void result:** the JIT listing (run 50793955247) shows `TryGetValue` inlined with two fields loaded and three registers saved, so the void result does not have the extra register traffic of the value result (item 20: no change needed).
+
 ## Classification rules
 
 - IRRELEVANT: the difference is under the noise (Error or StdDev) or under 3 % of Mean, and allocations are equal.
