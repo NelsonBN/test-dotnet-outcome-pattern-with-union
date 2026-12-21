@@ -242,7 +242,8 @@ public sealed class OutcomeTests
 
         // Assert
         found.Should().BeFalse();
-        errors.IsDefault.Should().BeTrue();
+        errors.IsDefault.Should().BeFalse();
+        errors.Should().BeEmpty();
     }
 
     [Fact]
@@ -474,7 +475,8 @@ public sealed class OutcomeTests
 
         // Assert
         found.Should().BeFalse();
-        errors.IsDefault.Should().BeTrue();
+        errors.IsDefault.Should().BeFalse();
+        errors.Should().BeEmpty();
     }
 
     [Fact]
@@ -544,7 +546,8 @@ public sealed class OutcomeTests
         // Assert
         found.Should().BeFalse();
         result.Errors.Should().BeEmpty();
-        errors.IsDefault.Should().BeTrue();
+        errors.IsDefault.Should().BeFalse();
+        errors.Should().BeEmpty();
     }
 
     [Fact]
