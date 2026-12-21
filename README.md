@@ -40,6 +40,7 @@ Benchmarks live in the single project `tests/Outcome.Benchmarks/` (it references
 | `HasValue` on success and failure (value / void; the union uses `is not null`) | `Checking/CheckingHasValue{Value,Void}OutcomeBenchmarks` |
 | branch on `if(result.IsSuccess)`, read `Errors` (1 or 5 errors) and `Value`/`GetValue()` | `Checking/CheckingIsSuccess...`, `Reading/GettingErrors...` (value and void) and `Reading/GettingValueOutcomeBenchmarks` |
 | consume by case (value / void; the unions use a `switch` expression, the others a `TryGetValue` chain) | `Switching/Switching{Value,Void}OutcomeBenchmarks` |
+| consume by case over mixed successes and errors (value / void; 50 %, 90 % and 99 % successes, same seeded sequence for every variant) | `Switching/SwitchingMixed{Value,Void}OutcomeBenchmarks` |
 
 Closed hierarchies, tuples and exceptions are out of scope.
 

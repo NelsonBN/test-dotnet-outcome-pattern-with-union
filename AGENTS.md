@@ -83,7 +83,7 @@ One class per scenario in `tests/Outcome.Benchmarks/` grouped in one folder per 
 - Exactly one `[Benchmark(Baseline = true)]` per scenario (per `[BenchmarkCategory]` group), always `UnionCustom_*`.
 - Return the result (or use a `Consumer`/`Blackhole`) to prevent dead-code elimination; build inputs in `[GlobalSetup]`/`[IterationSetup]`.
 - Every class covers all variants; adding a variant means adding its method to every existing class with identical inputs.
-- Scenarios: create success (value/void), create error (value/void), errors from each collection type, implicit conversion from `Error`/`Error[]`/`List<Error>`/`ReadOnlySpan<Error>` (`Implicit/`), `HasValue`/`TryGetValue` (`Checking/`, `Reading/`), `IsSuccess` branching on success and failure, reading `Errors` (1 and 5 errors), reading `Value`, `switch` consumption (`Switching/`; the unions use a `switch` expression, the others a `TryGetValue` chain). **Planned, not yet written:** factory from error-or-value, `Match`.
+- Scenarios: create success (value/void), create error (value/void), errors from each collection type, implicit conversion from `Error`/`Error[]`/`List<Error>`/`ReadOnlySpan<Error>` (`Implicit/`), `HasValue`/`TryGetValue` (`Checking/`, `Reading/`), `IsSuccess` branching on success and failure, reading `Errors` (1 and 5 errors), reading `Value`, `switch` consumption (`Switching/`; the unions use a `switch` expression, the others a `TryGetValue` chain), the same over 1024 mixed successes and errors with 50 %, 90 % and 99 % successes (`Switching/SwitchingMixed*`, built from a fixed seed, so every variant gets the same sequence). **Planned, not yet written:** factory from error-or-value, `Match`.
 
 ### Reporting results
 
