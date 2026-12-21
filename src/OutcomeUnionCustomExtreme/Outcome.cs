@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -59,10 +60,10 @@ public readonly struct Outcome<T> : IUnion
 
     public T GetValue() => IsSuccess
         ? _value!
-        : throw new InvalidOperationException("Value can be retrieved only when the result is not an error");
+        : ThrowHelper.NoValue<T>();
 
     public ImmutableArray<Error> Errors => IsSuccess
-        ? throw new InvalidOperationException("Errors can be retrieved only when the result is an error")
+        ? ThrowHelper.NoErrors()
         : _errors.IsDefault ? [] : _errors;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -118,7 +119,7 @@ public readonly struct Outcome(ImmutableArray<Error> errors) : IUnion
     public bool IsSuccess => !_isError;
 
     public ImmutableArray<Error> Errors => IsSuccess
-        ? throw new InvalidOperationException("Errors can be retrieved only when the result is an error")
+        ? ThrowHelper.NoErrors()
         : _errors.IsDefault ? [] : _errors;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -147,4 +148,16 @@ public readonly struct Outcome(ImmutableArray<Error> errors) : IUnion
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static implicit operator Outcome(ReadOnlySpan<Error> errors) => From(errors);
+}
+
+// The throws live here, out of line, so the hot members stay small and inline well.
+file static class ThrowHelper
+{
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static T NoValue<T>() => throw new InvalidOperationException("Value can be retrieved only when the result is not an error");
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ImmutableArray<Error> NoErrors() => throw new InvalidOperationException("Errors can be retrieved only when the result is an error");
 }
