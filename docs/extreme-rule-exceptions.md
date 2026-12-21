@@ -1,6 +1,6 @@
 # Two optimizations that break a project rule (plan items 13 and 14)
 
-Status: **not applied**. Both need your decision. This page explains what each one does, which rule of `AGENTS.md` it breaks, what it would gain, what it would cost, and how it would make `OutcomeUnionCustomExtreme` differ from the other variations.
+Status: **item 14 is decided: it stays out** (decision of the user, 2026-12-21, following the recommendation). **Item 13 is still waiting for a decision.** Neither is applied. This page explains what each one does, which rule of `AGENTS.md` it breaks, what it would gain, what it would cost, and how it would make `OutcomeUnionCustomExtreme` differ from the other variations.
 
 Numbers below come from CI runs 50687840172 and 50687834782 (pinned settings). GitHub gave each class a different CPU, so only the comparison **inside one class of one run** is reliable. Times are Mean in ns per call; "B" is allocated bytes per call.
 

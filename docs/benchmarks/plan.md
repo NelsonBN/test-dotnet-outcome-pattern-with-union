@@ -186,7 +186,7 @@ Research used (step 5 of the skill):
 
 ### 14. Store a single error without an array
 - Severity: Medium
-- Status: Todo
+- Status: Dropped
 - Variation / method / scenario: `From(Error)`, `CreatingError*`, `ImplicitFromError*`
 - Problem (numbers from the report): 5.8 to 7.9 ns and 32 B for one error; the array is the whole allocation.
 - Cause (file:line): `Outcome.cs:67` `new([error])`.
@@ -197,6 +197,7 @@ Research used (step 5 of the skill):
 - How to verify: `CreatingError*`, `ImplicitFromError*`, plus the read classes (they may get slower).
 
 ## Done
+- Decision 2026-12-21: the user follows the recommendation, item 14 stays out. Reason: the allocation does not disappear, it moves to every read of `Errors`; the struct gets bigger and every read gets one more branch. See `docs/extreme-rule-exceptions.md`.
 
 ### 15. Pin the benchmark job and runtime settings
 - Severity: Medium
