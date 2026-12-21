@@ -69,7 +69,7 @@ public readonly struct Outcome<T> : IUnion
     public static Outcome<T> From(Error error) => new([error]);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Outcome<T> From(Error[] errors) => new([.. errors]);
+    public static Outcome<T> From(Error[] errors) => new(ImmutableArray.Create(errors.AsSpan()));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Outcome<T> From(List<Error> errors) => new([.. CollectionsMarshal.AsSpan(errors)]);
@@ -125,7 +125,7 @@ public readonly struct Outcome(ImmutableArray<Error> errors) : IUnion
     public static Outcome From(Error error) => new([error]);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Outcome From(Error[] errors) => new([.. errors]);
+    public static Outcome From(Error[] errors) => new(ImmutableArray.Create(errors.AsSpan()));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Outcome From(List<Error> errors) => new([.. CollectionsMarshal.AsSpan(errors)]);
