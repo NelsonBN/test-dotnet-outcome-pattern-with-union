@@ -3,6 +3,11 @@ name: 'Benchmarks Tests'
 
 on:
   workflow_dispatch:
+    inputs:
+      default_runtime:
+        description: 'Run with the default .NET runtime settings (tiered compilation, PGO, ReadyToRun and concurrent GC on) instead of the pinned ones'
+        type: boolean
+        default: false
 
   pull_request:
     types: [opened, reopened, edited, synchronize]
@@ -130,23 +135,24 @@ jobs:
     #   concurrent GC (no background GC thread competing for the core)
     # Trade-off: this measures fully optimized code without PGO. Default apps run with tiering and PGO, so absolute numbers can differ
     # a little from production; the comparison between variants (same settings for all) is what this workflow is for.
+    # The manual input `default_runtime` skips the pinned runtime knobs, to check how much of a gain depends on them (real applications
+    # run with tiering and PGO on). The counts and the core affinity stay the same in both modes.
     - name: "Run benchmarks"
+      shell: bash
       env:
-        DOTNET_TieredCompilation: 0
-        DOTNET_TieredPGO: 0
-        DOTNET_ReadyToRun: 0
-        DOTNET_gcServer: 0
-        DOTNET_gcConcurrent: 0
-      run: >
-        dotnet run --project ${{ env.BENCHMARKS_PROJECT }} --configuration Release --no-build --
-        --filter '*.${{ matrix.name }}.*' --exporters github json --inProcess
-        --warmupCount 10 --iterationCount 25 --launchCount 1 --affinity 2
+        DEFAULT_RUNTIME: ${{ inputs.default_runtime }}
+      run: |
+        if [ "${DEFAULT_RUNTIME}" != "true" ]; then
+          export DOTNET_TieredCompilation=0 DOTNET_TieredPGO=0 DOTNET_ReadyToRun=0 DOTNET_gcServer=0 DOTNET_gcConcurrent=0
+        fi
+        dotnet run --project "${BENCHMARKS_PROJECT}" --configuration Release --no-build --           --filter '*.${{ matrix.name }}.*' --exporters github json --inProcess           --warmupCount 10 --iterationCount 25 --launchCount 1 --affinity 2
 
     - name: "Build benchmark report"
       if: success()
       shell: bash
       env:
         BENCHMARK_CLASS: ${{ matrix.name }}
+        DEFAULT_RUNTIME: ${{ inputs.default_runtime }}
       run: |
         {
           echo "## Benchmark results: ${BENCHMARK_CLASS}"
@@ -155,7 +161,11 @@ jobs:
           echo "- **Runner:** \`${RUNNER_OS}/${RUNNER_ARCH}\` (shared GitHub-hosted runner, results are indicative only)"
           echo "- **Runner image:** \`${ImageOS:-unknown} ${ImageVersion:-unknown}\`, kernel \`$(uname -r)\`"
           echo "- **CPU:** \`$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -1)\`, $(nproc) logical cores (compare runs only when the CPU is the same)"
-          echo "- **Job settings:** warmup 10, iterations 25, launch 1, core 1 only; TieredCompilation, TieredPGO, ReadyToRun, server GC and concurrent GC off"
+          if [ "${DEFAULT_RUNTIME}" = "true" ]; then
+            echo "- **Job settings:** warmup 10, iterations 25, launch 1, core 1 only; **default runtime settings** (tiered compilation, PGO, ReadyToRun and concurrent GC on)"
+          else
+            echo "- **Job settings:** warmup 10, iterations 25, launch 1, core 1 only; TieredCompilation, TieredPGO, ReadyToRun, server GC and concurrent GC off"
+          fi
           echo "- **Toolchain:** in-process (BenchmarkDotNet 0.15.8 does not support net11 yet, so isolation is reduced)"
           echo
           for file in "${BENCHMARKS_ARTIFACTS}"/results/*-report-github.md; do
