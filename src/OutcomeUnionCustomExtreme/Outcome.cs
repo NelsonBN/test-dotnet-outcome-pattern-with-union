@@ -43,15 +43,17 @@ public readonly struct Outcome<T> : IUnion
 
     public bool HasValue => IsSuccess || _isError;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(out T value)
     {
         value = _value!;
         return IsSuccess;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(out ImmutableArray<Error> value)
     {
-        value = _isError && _errors.IsDefault ? [] : _errors;
+        value = _errors.IsDefault ? [] : _errors;
         return _isError;
     }
 
@@ -67,7 +69,7 @@ public readonly struct Outcome<T> : IUnion
     public static Outcome<T> From(Error error) => new([error]);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Outcome<T> From(Error[] errors) => new([.. errors]);
+    public static Outcome<T> From(Error[] errors) => new(ImmutableArray.Create(errors.AsSpan()));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Outcome<T> From(List<Error> errors) => new([.. CollectionsMarshal.AsSpan(errors)]);
@@ -106,9 +108,10 @@ public readonly struct Outcome(ImmutableArray<Error> errors) : IUnion
 
     public bool HasValue => _isError;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetValue(out ImmutableArray<Error> value)
     {
-        value = _isError && _errors.IsDefault ? [] : _errors;
+        value = _errors.IsDefault ? [] : _errors;
         return _isError;
     }
 
@@ -122,7 +125,7 @@ public readonly struct Outcome(ImmutableArray<Error> errors) : IUnion
     public static Outcome From(Error error) => new([error]);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static Outcome From(Error[] errors) => new([.. errors]);
+    public static Outcome From(Error[] errors) => new(ImmutableArray.Create(errors.AsSpan()));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Outcome From(List<Error> errors) => new([.. CollectionsMarshal.AsSpan(errors)]);

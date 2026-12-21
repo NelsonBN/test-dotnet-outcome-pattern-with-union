@@ -51,7 +51,7 @@ public readonly struct Outcome<T> : IUnion
 
     public bool TryGetValue(out ImmutableArray<Error> value)
     {
-        value = _isError && _errors.IsDefault ? [] : _errors;
+        value = _errors.IsDefault ? [] : _errors;
         return _isError;
     }
 
@@ -106,7 +106,7 @@ public readonly struct Outcome : IUnion
 
     public bool TryGetValue(out ImmutableArray<Error> value)
     {
-        value = _isError && _errors.IsDefault ? [] : _errors;
+        value = _errors.IsDefault ? [] : _errors;
         return _isError;
     }
 
