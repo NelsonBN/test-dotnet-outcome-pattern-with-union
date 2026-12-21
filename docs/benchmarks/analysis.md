@@ -12,7 +12,7 @@ One run per class on a shared AMD EPYC 7763 runner, default job. Every statement
 
 ## Update after plan item 3 (runs 50687840172 and 50687834782)
 
-Marking the three `TryGetValue` methods with `AggressiveInlining` removed most of the read-path losses: `SwitchingVoid` 4.07 -> 0.95 ns (error) and 4.06 -> 0.62 ns (success) on the same EPYC 7763, and Extreme is now 0.1x to 0.4x of Struct on `Switching*` (error) and `TryGetting*`. So R3 (no inlining hint) was the real cause for these rows, and R1 and R2 were not. What is still open: `SwitchingValue` success (1.9x Struct), `GettingValue` and `GettingErrors*` (about 1.0x), and the sub-nanosecond `Checking*` rows. The workflow's pinned settings (tiering and PGO off) may exaggerate the gain: plan item 17.
+Marking the three `TryGetValue` methods with `AggressiveInlining` removed most of the read-path losses: `SwitchingVoid` 4.07 -> 0.95 ns (error) and 4.06 -> 0.62 ns (success) on the same EPYC 7763, and Extreme is now 0.1x to 0.4x of Struct on `Switching*` (error) and `TryGetting*`. So R3 (no inlining hint) was the real cause for these rows, and R1 and R2 were not. What is still open: `SwitchingValue` success (1.9x Struct), `GettingValue` and `GettingErrors*` (about 1.0x), and the sub-nanosecond `Checking*` rows. The check under the default runtime settings (tiering and PGO on, plan item 17, runs 50700835727 and 50700839441) shows the gain holds: Extreme stays 0.0x to 0.6x of Struct on the error and `switch` paths, only a bit less on `SwitchingValue` error (0.6x against 0.3x).
 
 ## Classification rules
 

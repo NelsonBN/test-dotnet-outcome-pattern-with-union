@@ -4,7 +4,7 @@ Source: CI run 50687840172 (PR #6, commit 75e6794: plan item 3, `AggressiveInlin
 
 Each cell shows the delta of Extreme against that variation: Mean in % and Allocated in B (positive = Extreme is slower or allocates more). `UnionCustom` is the baseline. Every cell compares inside one class of one run, so it is valid even though GitHub gives each job a different CPU. Most remaining CONTINUE cells are NEEDS RERUN rows under 1 ns, where one run proves nothing.
 
-Caveat: the workflow runs with tiering and PGO off. Without them the JIT does not inline the un-hinted `TryGetValue` of the other variations, so Extreme's lead on `Switching*` and `TryGetting*` may be smaller under default runtime settings (plan item 17).
+Checked under the default runtime settings too (tiering and PGO on, plan item 17): Extreme's lead on `Switching*` and `TryGetting*` stays (0.0x to 0.6x of Struct).
 
 | Scenario | Extreme (ns / B) | RecordStruct | Struct | ReadonlyStruct | Class | RecordClass | Union | UnionCustom | Loses to |
 |---|---|---|---|---|---|---|---|---|---|

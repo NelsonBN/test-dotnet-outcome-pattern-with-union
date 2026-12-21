@@ -655,3 +655,20 @@ Same-CPU pair, EPYC 7763, `SwitchingVoid` (Extreme Mean): error 4.07 -> 0.95 ns 
 Reads that were not touched stay where they were (`GettingValue` about 1.0x, `CheckingIsSuccess` about 1.0x). `status.md` goes from 210 WINS / 98 CONTINUE (reference) to 231 / 77 (run 1) and 235 / 73 (run 2). The noise between two runs of one commit on one CPU is about 2 %, far below these gaps.
 
 Caveat: this workflow runs with `TieredCompilation`, `TieredPGO` and `ReadyToRun` off. Without PGO the JIT did not inline the other variations' `TryGetValue`, so part of the gap is the benchmark setting. Plan item 17 checks it under default settings.
+
+## 2026-12-21: plan item 17, item 3 under the default runtime settings
+
+Runs on commit 83a2adc (same code as 75e6794 for `src/`): 50700835727 with `default_runtime=true` (tiered compilation, PGO, ReadyToRun and concurrent GC on) and 50700839441 in the pinned mode. Counts, warmup and core affinity are the same in both. Inside one class, same machine, Extreme Mean in ns and its ratio to Struct:
+
+| Scenario | Reference (pinned, no inlining hint) | Pinned, after item 3 | Default runtime, after item 3 |
+|---|---:|---:|---:|
+| SwitchingVoid, error | 1.3x (4.07) | 0.3x (0.94) | 0.2x (0.54) |
+| SwitchingVoid, success | 1.2x (4.06) | 0.2x (0.63) | 0.2x (0.93) |
+| SwitchingValue, error | 1.2x (4.37) | 0.3x (0.93) | 0.6x (1.52) |
+| TryGettingErrorsValue (1 and 5 errors) | 1.0x (2.0) | 0.1x (0.33) | 0.0x (0.00 to 0.01) |
+| TryGettingErrorsVoid (1 and 5 errors) | 1.0x (4.0) | 0.2x (0.38) | 0.0x (0.00) |
+| SwitchingValue, success | 2.2x (1.37) | 2.6x (0.92) | n/a (Struct row folded by the JIT) |
+| GettingValue | 1.0x | 1.9x (0.70) | 0.9x (0.47) |
+| GettingErrorsValue | 0.6x | n/a | 0.6x (0.4) |
+
+The gain does not depend on the pinned settings. With tiering and PGO on, Extreme is still 0.0x to 0.6x of Struct on the error and `switch` paths, so the other variations' `TryGetValue` is slower than Extreme's even with PGO. The `SwitchingValue` error gap is smaller in default mode (0.6x against 0.3x). Rows at 0.00 ns mean the JIT folded the work; they only say "not measurable". Runs landed on different CPUs, so only the in-class ratios are used here.

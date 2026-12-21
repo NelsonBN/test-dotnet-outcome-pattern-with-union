@@ -216,12 +216,12 @@ Research used (step 5 of the skill):
 
 ### 17. Check item 3 under default runtime settings
 - Severity: High
-- Status: Todo
+- Status: Done
 - Variation / method / scenario: workflow `Benchmarks Tests`; `Switching*`, `TryGetting*`
 - Problem (numbers from the report): the pinned job turns tiering, PGO and ReadyToRun off. Item 3 may win mostly because the other variations' `TryGetValue` is not inlined without PGO (Extreme 0.2x to 0.4x of Struct).
 - Cause (file:line): `.github/workflows/benchmarks-tests.yml`, "Run benchmarks" step `env`.
 - Change: add a `workflow_dispatch` input (for example `default_runtime: true`) that skips the DOTNET_* variables, run once on the current commit, compare the Extreme/Struct ratios. If the gain shrinks a lot, decide with the user whether the workflow settings should change or both modes should be reported.
 - Expected gain: tells whether item 3 helps real applications or only the pinned setup.
-- Actual gain (after implementing, from a new benchmark run):
+- Actual gain (after implementing, from a new benchmark run): the gain of item 3 holds with tiering and PGO on. Run 50700835727 (`default_runtime=true`) against 50700839441 (pinned), same commit: Extreme/Struct `SwitchingVoid` 0.2x in both modes, `TryGettingErrorsValue` 0.0x (default) against 0.1x (pinned), `SwitchingValue` error 0.6x (default) against 0.3x (pinned). Not just a pinned-setup effect. Workflow input added in commit 83a2adc.
 - Risk / trade-off: one more CI run of about 40 minutes.
 - How to verify: Extreme/Struct ratio in `SwitchingVoid` and `TryGettingErrorsValue` under default settings.
